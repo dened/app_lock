@@ -184,4 +184,54 @@ class BlockingAndTimedGamesIntegrationTest {
         )
         assertNotNull("Expected minigame to switch to Math after rule change", mathTitle)
     }
+
+    @Test
+    fun timedLock_survivesVolumeOverlayAndNotificationShade() {
+        runBlocking {
+            app.repository.updateMathSettings(maxAddend = 5, addendCount = 2, requiredCount = 1)
+            app.repository.setTimedRule(
+                TimedAppRule(
+                    packageName = TestHelpers.TARGET_SETTINGS_PACKAGE,
+                    intervalMinutes = 1,
+                    challengeTypes = setOf(ChallengeType.MATH)
+                )
+            )
+        }
+        Thread.sleep(500L)
+
+        TestHelpers.launchTargetApp(app, TestHelpers.TARGET_SETTINGS_PACKAGE)
+        assertTrue(
+            device.wait(
+                Until.hasObject(By.pkg(TestHelpers.TARGET_SETTINGS_PACKAGE).depth(0)),
+                15_000L
+            )
+        )
+
+        // Trigger SystemUI overlays while using the timed-locked app:
+        // 1. Volume slider (auto-dismisses without re-firing app window event)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        TestHelpers.runShellCommand(instrumentation, "input keyevent KEYCODE_VOLUME_UP")
+        Thread.sleep(1_000L)
+
+        // 2. Notification shade + Quick Settings expand and collapse
+        TestHelpers.runShellCommand(instrumentation, "cmd statusbar expand-notifications")
+        Thread.sleep(700L)
+        TestHelpers.runShellCommand(instrumentation, "cmd statusbar collapse")
+        Thread.sleep(700L)
+        TestHelpers.runShellCommand(instrumentation, "cmd statusbar expand-settings")
+        Thread.sleep(700L)
+        TestHelpers.runShellCommand(instrumentation, "cmd statusbar collapse")
+        device.wait(
+            Until.hasObject(By.pkg(TestHelpers.TARGET_SETTINGS_PACKAGE).depth(0)),
+            5_000L
+        )
+
+        // Advance clock past 1 minute -> Math challenge must still trigger!
+        fakeClockMs.addAndGet(62_000L)
+        val mathTitle = device.wait(
+            Until.findObject(By.text("Время отдохнуть и решить задачи")),
+            15_000L
+        )
+        assertNotNull("Expected Math minigame after SystemUI overlays", mathTitle)
+    }
 }

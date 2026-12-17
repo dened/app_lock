@@ -9,17 +9,26 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -27,9 +36,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,7 +52,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.InstalledAppsLoader
@@ -74,7 +90,18 @@ class MainActivity : FragmentActivity() {
             MaterialTheme {
                 val settings by app.repository.settingsFlow.collectAsState(initial = null)
                 val scope = rememberCoroutineScope()
+                val lifecycleOwner = LocalLifecycleOwner.current
                 var parentUnlocked by remember { mutableStateOf(false) }
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_STOP && !isChangingConfigurations) {
+                            parentUnlocked = false
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
 
                 when (val current = settings) {
                     null -> {
@@ -98,7 +125,7 @@ class MainActivity : FragmentActivity() {
                                     scope.launch { app.repository.setOnboardingCompleted(true) }
                                 }
                             )
-                        } else if (!parentUnlocked) {
+                        } else if (current.lockingEnabled && !parentUnlocked) {
                             BiometricPatternLockScreen(
                                 appLabel = "App Lock (Настройки)",
                                 expectedPatternHash = current.patternHash,
@@ -108,7 +135,11 @@ class MainActivity : FragmentActivity() {
                         } else {
                             MainContent(
                                 settings = current,
-                                app = app
+                                app = app,
+                                onToggleLocking = { enabled ->
+                                    if (enabled) parentUnlocked = true
+                                    scope.launch { app.repository.setLockingEnabled(enabled) }
+                                }
                             )
                         }
                     }
@@ -122,7 +153,8 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun MainContent(
     settings: AppLockSettings,
-    app: AppLockApplication
+    app: AppLockApplication,
+    onToggleLocking: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -174,12 +206,21 @@ private fun MainContent(
             }
         }
     ) { padding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            when (selectedTab) {
+            MasterLockSwitchBanner(
+                settings = settings,
+                onToggle = onToggleLocking
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                when (selectedTab) {
                 0 -> InstantLockTab(
                     apps = installedApps,
                     lockedPackages = settings.instantLockedPackages,
@@ -224,6 +265,90 @@ private fun MainContent(
                     }
                 )
             }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MasterLockSwitchBanner(
+    settings: AppLockSettings,
+    onToggle: (Boolean) -> Unit
+) {
+    val enabled = settings.lockingEnabled
+    val instantCount = settings.instantLockedPackages.size
+    val timedCount = settings.timedLockedApps.size
+    val summary = if (instantCount == 0 && timedCount == 0 && !settings.protectSystemSettings) {
+        "Выберите приложения для блокировки"
+    } else {
+        "Сразу: $instantCount • По таймеру: $timedCount"
+    }
+
+    Card(
+        onClick = { onToggle(!enabled) },
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (enabled) Icons.Default.Lock else Icons.Default.LockOpen,
+                    contentDescription = null,
+                    tint = if (enabled) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = if (enabled) "Блокировка активна" else "Блокировка выключена",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (enabled) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    Text(
+                        text = if (enabled) {
+                            summary
+                        } else {
+                            "Настройки сохранены ($summary)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (enabled) {
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle
+            )
         }
     }
 }

@@ -35,4 +35,10 @@ class LockSessionManager(
         unlockedInstantPackages.clear()
         usageTimer.onScreenOff(elapsedRealtimeProvider())
     }
+
+    @Synchronized
+    fun resetSession() {
+        unlockedInstantPackages.clear()
+        usageTimer.clearAll()
+    }
 }

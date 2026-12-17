@@ -6,9 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import com.applock.pixel.AppLockApplication
+import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.ui.lock.LockActivity
@@ -26,26 +28,17 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var currentSettings = AppLockSettings()
-    private var currentForegroundPackage: String? = null
-    private var lastNonSelfPackage: String? = null
+    private lateinit var packageTracker: ForegroundPackageTracker
     private var timerJob: Job? = null
-
-    private val ignoredPackages = setOf(
-        "com.android.systemui",
-        "com.google.android.apps.nexuslauncher",
-        "com.android.launcher3",
-        "com.google.android.inputmethod.latin",
-        "com.android.permissioncontroller",
-        "com.google.android.permissioncontroller"
-    )
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
                 val app = application as AppLockApplication
                 app.sessionManager.onScreenOff()
-                currentForegroundPackage = null
-                lastNonSelfPackage = null
+                if (::packageTracker.isInitialized) {
+                    packageTracker.onScreenOff()
+                }
                 timerJob?.cancel()
             }
         }
@@ -53,15 +46,55 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        packageTracker = ForegroundPackageTracker(packageName)
         val app = application as AppLockApplication
 
         registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        AppDiagnostics.setKey("a11y_connected", true)
+        AppDiagnostics.logEvent(
+            "a11y_service_connected",
+            mapOf("has_overlay_permission" to Settings.canDrawOverlays(this))
+        )
 
         serviceScope.launch {
+            var previousLockingEnabled: Boolean? = null
             app.repository.settingsFlow.collectLatest { settings ->
+                val lockingChanged = previousLockingEnabled != null &&
+                    previousLockingEnabled != settings.lockingEnabled
+                previousLockingEnabled = settings.lockingEnabled
                 currentSettings = settings
-                val pkg = currentForegroundPackage
-                if (pkg != null && pkg != packageName && pkg !in ignoredPackages) {
+
+                AppDiagnostics.setKey("locking_enabled", settings.lockingEnabled)
+                AppDiagnostics.setKey("instant_locked_count", settings.instantLockedPackages.size)
+                AppDiagnostics.setKey("timed_locked_count", settings.timedLockedApps.size)
+                AppDiagnostics.setKey("has_pattern", settings.patternHash != null)
+                AppDiagnostics.setKey(
+                    "bard_instant_locked",
+                    ForegroundPackageTracker.BARD_PACKAGE in settings.instantLockedPackages
+                )
+                AppDiagnostics.setKey(
+                    "bard_timed_locked",
+                    ForegroundPackageTracker.BARD_PACKAGE in settings.timedLockedApps
+                )
+
+                if (lockingChanged) {
+                    AppDiagnostics.logEvent(
+                        "locking_toggled",
+                        mapOf("enabled" to settings.lockingEnabled)
+                    )
+                    timerJob?.cancel()
+                    app.sessionManager.resetSession()
+                } else if (!settings.lockingEnabled) {
+                    timerJob?.cancel()
+                    app.sessionManager.resetSession()
+                }
+
+                if (!settings.lockingEnabled) {
+                    return@collectLatest
+                }
+
+                val pkg = packageTracker.currentForegroundPackage
+                if (pkg != null && pkg != packageName && !packageTracker.isLauncherPackage(pkg)) {
                     evaluatePackage(pkg)
                 }
             }
@@ -75,68 +108,57 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         Log.d(TAG, "Window state changed: pkg=$rawPkg, class=$className")
 
-        if (rawPkg == packageName) {
-            // Our own app or LockActivity is in front; pause timed usage counting
-            val app = application as AppLockApplication
-            app.sessionManager.usageTimer
-                .onForegroundAppChanged(null, app.sessionManager.elapsedRealtimeProvider())
-            currentForegroundPackage = rawPkg
-            timerJob?.cancel()
-            return
+        if (!::packageTracker.isInitialized) {
+            packageTracker = ForegroundPackageTracker(packageName)
         }
-
-        if (rawPkg.contains("inputmethod")) {
-            // Soft keyboard overlay: keep counting usage for the underlying app
-            return
-        }
-
-        if (rawPkg == SYSTEM_UI_PACKAGE &&
-            className?.contains("VolumeDialog", ignoreCase = true) == true
-        ) {
-            // Transient volume overlay: keep counting usage for the underlying app
-            return
-        }
-
-        if (rawPkg in ignoredPackages) {
-            // Launcher or system UI: pause timer, and if user went to launcher, clear instant unlock
-            val app = application as AppLockApplication
-            app.sessionManager.usageTimer
-                .onForegroundAppChanged(null, app.sessionManager.elapsedRealtimeProvider())
-            if (rawPkg.contains("launcher")) {
-                app.sessionManager.onActivePackageChanged(rawPkg)
-                lastNonSelfPackage = rawPkg
-            }
-            currentForegroundPackage = rawPkg
-            timerJob?.cancel()
-            return
-        }
-
-        val pkg = ForegroundPackageResolver.resolveEffectivePackage(
-            rawPkg = rawPkg,
-            className = className,
-            currentForegroundPackage = currentForegroundPackage,
-            lastNonSelfPackage = lastNonSelfPackage,
-            selfPackage = packageName,
-            settings = currentSettings
-        )
-        if (pkg != rawPkg) {
-            Log.d(TAG, "Mapped $rawPkg ($className) -> $pkg")
-        }
-
-        lastNonSelfPackage = pkg
-        if (pkg == currentForegroundPackage) return
-        currentForegroundPackage = pkg
 
         val app = application as AppLockApplication
-        app.sessionManager.onActivePackageChanged(pkg)
+        val resolution = packageTracker.onWindowStateChanged(rawPkg, className, currentSettings)
+        logWindowTransition(rawPkg, className, resolution)
 
-        evaluatePackage(pkg)
+        when (resolution) {
+            ForegroundPackageTracker.Resolution.IgnoreOverlay -> {
+                // Keep current foreground package and active timer untouched for IME / SystemUI / permission overlays.
+                return
+            }
+
+            ForegroundPackageTracker.Resolution.SelfInForeground -> {
+                app.sessionManager.usageTimer
+                    .onForegroundAppChanged(null, app.sessionManager.elapsedRealtimeProvider())
+                timerJob?.cancel()
+                return
+            }
+
+            is ForegroundPackageTracker.Resolution.Launcher -> {
+                app.sessionManager.usageTimer
+                    .onForegroundAppChanged(null, app.sessionManager.elapsedRealtimeProvider())
+                app.sessionManager.onActivePackageChanged(resolution.packageName)
+                timerJob?.cancel()
+                return
+            }
+
+            is ForegroundPackageTracker.Resolution.App -> {
+                if (resolution.packageName != rawPkg) {
+                    Log.d(TAG, "Mapped $rawPkg ($className) -> ${resolution.packageName}")
+                }
+                if (!resolution.changed) return
+                if (!currentSettings.lockingEnabled) return
+                app.sessionManager.onActivePackageChanged(resolution.packageName)
+                evaluatePackage(resolution.packageName)
+            }
+        }
     }
 
     private fun evaluatePackage(pkg: String) {
         val settings = currentSettings
         val app = application as AppLockApplication
         val session = app.sessionManager
+
+        if (!settings.lockingEnabled) {
+            timerJob?.cancel()
+            session.usageTimer.onForegroundAppChanged(null, session.elapsedRealtimeProvider())
+            return
+        }
 
         val isInstantLocked = pkg in settings.instantLockedPackages ||
             (settings.protectSystemSettings && pkg == "com.android.settings")
@@ -159,6 +181,7 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         val timedRule = settings.timedLockedApps[pkg]
         if (timedRule != null) {
+            Log.d(TAG, "Starting timed monitor for $pkg (${timedRule.intervalMinutes} min)")
             val now = session.elapsedRealtimeProvider()
             session.usageTimer.onForegroundAppChanged(pkg, now)
             startTimedMonitor(pkg, timedRule.intervalMinutes, timedRule.resolvedChallengeTypes())
@@ -175,25 +198,107 @@ class AppLockAccessibilityService : AccessibilityService() {
     ) {
         timerJob?.cancel()
         val app = application as AppLockApplication
+        val startAccumulatedMs = app.sessionManager.usageTimer.getAccumulatedMs(pkg)
+        AppDiagnostics.logEvent(
+            "timed_monitor_started",
+            mapOf(
+                "target_pkg" to pkg,
+                "interval_min" to intervalMinutes,
+                "accumulated_ms" to startAccumulatedMs
+            )
+        )
         timerJob = serviceScope.launch {
-            while (isActive && currentForegroundPackage == pkg) {
-                val now = app.sessionManager.elapsedRealtimeProvider()
-                val reached = app.sessionManager.usageTimer.tickAndCheckLimit(
-                    packageName = pkg,
-                    limitMinutes = intervalMinutes,
-                    nowMs = now
-                )
-                if (reached) {
-                    val chosenChallenge = challengeTypes.randomOrNull() ?: ChallengeType.MATH
-                    launchLockScreen(
-                        targetPackage = pkg,
-                        mode = LockActivity.MODE_CHALLENGE,
-                        challengeType = chosenChallenge
+            var limitReached = false
+            try {
+                while (isActive && packageTracker.currentForegroundPackage == pkg) {
+                    val now = app.sessionManager.elapsedRealtimeProvider()
+                    val reached = app.sessionManager.usageTimer.tickAndCheckLimit(
+                        packageName = pkg,
+                        limitMinutes = intervalMinutes,
+                        nowMs = now
                     )
-                    break
+                    if (reached) {
+                        limitReached = true
+                        val totalMs = app.sessionManager.usageTimer.getAccumulatedMs(pkg)
+                        Log.d(TAG, "Timed limit reached for $pkg, launching challenge")
+                        AppDiagnostics.logEvent(
+                            "timed_limit_reached",
+                            mapOf(
+                                "target_pkg" to pkg,
+                                "interval_min" to intervalMinutes,
+                                "accumulated_ms" to totalMs
+                            )
+                        )
+                        val chosenChallenge = challengeTypes.randomOrNull() ?: ChallengeType.MATH
+                        launchLockScreen(
+                            targetPackage = pkg,
+                            mode = LockActivity.MODE_CHALLENGE,
+                            challengeType = chosenChallenge
+                        )
+                        break
+                    }
+                    delay(1_000L)
                 }
-                delay(1_000L)
+            } finally {
+                if (!limitReached) {
+                    AppDiagnostics.logEvent(
+                        "timed_monitor_stopped",
+                        mapOf(
+                            "target_pkg" to pkg,
+                            "new_fg_pkg" to (packageTracker.currentForegroundPackage ?: "null"),
+                            "accumulated_ms" to app.sessionManager.usageTimer.getAccumulatedMs(pkg)
+                        )
+                    )
+                }
             }
+        }
+    }
+
+    private fun logWindowTransition(
+        rawPkg: String,
+        className: String?,
+        resolution: ForegroundPackageTracker.Resolution
+    ) {
+        val resolutionName = when (resolution) {
+            ForegroundPackageTracker.Resolution.IgnoreOverlay -> "ignore_overlay"
+            ForegroundPackageTracker.Resolution.SelfInForeground -> "self"
+            is ForegroundPackageTracker.Resolution.Launcher -> "launcher"
+            is ForegroundPackageTracker.Resolution.App -> if (resolution.changed) "app_changed" else "app_same"
+        }
+        val resolvedPkg = when (resolution) {
+            is ForegroundPackageTracker.Resolution.Launcher -> resolution.packageName
+            is ForegroundPackageTracker.Resolution.App -> resolution.packageName
+            else -> packageTracker.currentForegroundPackage ?: rawPkg
+        }
+
+        AppDiagnostics.setKey("last_raw_pkg", rawPkg)
+        AppDiagnostics.setKey("last_class_name", className.orEmpty())
+        AppDiagnostics.setKey("last_resolved_pkg", resolvedPkg)
+        AppDiagnostics.setKey("last_resolution", resolutionName)
+        AppDiagnostics.logBreadcrumb("WSC raw=$rawPkg cls=$className res=$resolutionName resolved=$resolvedPkg")
+
+        val isInterestingOverlay = resolution is ForegroundPackageTracker.Resolution.IgnoreOverlay &&
+            (rawPkg.contains("inputmethod", ignoreCase = true) ||
+                rawPkg == ForegroundPackageTracker.GOOGLE_QUICK_SEARCH_PACKAGE ||
+                rawPkg == ForegroundPackageTracker.BARD_PACKAGE)
+        val isChangedAppOrGemini = (resolution is ForegroundPackageTracker.Resolution.App && resolution.changed) ||
+            rawPkg == ForegroundPackageTracker.GOOGLE_QUICK_SEARCH_PACKAGE ||
+            rawPkg == ForegroundPackageTracker.BARD_PACKAGE
+
+        if (isInterestingOverlay || isChangedAppOrGemini) {
+            AppDiagnostics.logEvent(
+                "a11y_window_event",
+                mapOf(
+                    "raw_pkg" to rawPkg,
+                    "class_name" to (className ?: "null"),
+                    "resolved_pkg" to resolvedPkg,
+                    "resolution" to resolutionName,
+                    "bard_locked" to (
+                        ForegroundPackageTracker.BARD_PACKAGE in currentSettings.instantLockedPackages ||
+                            ForegroundPackageTracker.BARD_PACKAGE in currentSettings.timedLockedApps
+                        )
+                )
+            )
         }
     }
 
@@ -202,6 +307,16 @@ class AppLockAccessibilityService : AccessibilityService() {
         mode: String,
         challengeType: ChallengeType
     ) {
+        val hasOverlay = Settings.canDrawOverlays(this)
+        AppDiagnostics.logEvent(
+            "lock_launch_attempt",
+            mapOf(
+                "target_pkg" to targetPackage,
+                "lock_mode" to mode,
+                "challenge_type" to challengeType.name,
+                "has_overlay_permission" to hasOverlay
+            )
+        )
         val intent = Intent(this, LockActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -212,68 +327,45 @@ class AppLockAccessibilityService : AccessibilityService() {
             putExtra(LockActivity.EXTRA_LOCK_MODE, mode)
             putExtra(LockActivity.EXTRA_CHALLENGE_TYPE, challengeType.name)
         }
-        startActivity(intent)
+        runCatching {
+            startActivity(intent)
+        }.onFailure { error ->
+            AppDiagnostics.logEvent(
+                "lock_launch_failed",
+                mapOf(
+                    "target_pkg" to targetPackage,
+                    "lock_mode" to mode,
+                    "error_type" to error.javaClass.simpleName,
+                    "has_overlay_permission" to hasOverlay
+                )
+            )
+            AppDiagnostics.recordNonFatal(
+                tag = "launch_lock_screen",
+                throwable = error,
+                context = mapOf(
+                    "target_pkg" to targetPackage,
+                    "lock_mode" to mode,
+                    "has_overlay_permission" to hasOverlay.toString()
+                )
+            )
+        }
     }
 
     override fun onInterrupt() {
         timerJob?.cancel()
+        AppDiagnostics.setKey("a11y_connected", false)
+        AppDiagnostics.logEvent("a11y_service_interrupted")
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        AppDiagnostics.setKey("a11y_connected", false)
+        AppDiagnostics.logEvent("a11y_service_destroyed")
         runCatching { unregisterReceiver(screenOffReceiver) }
         serviceScope.cancel()
     }
 
     companion object {
         private const val TAG = "AppLockA11yService"
-        private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
-    }
-}
-
-internal object ForegroundPackageResolver {
-    const val GOOGLE_QUICK_SEARCH_PACKAGE = "com.google.android.googlequicksearchbox"
-    const val BARD_PACKAGE = "com.google.android.apps.bard"
-
-    private val GEMINI_CLASS_MARKERS = listOf(
-        "robin",
-        "bard",
-        "gemini",
-        "assistant.surfaces.voice"
-    )
-
-    /**
-     * Maps Google Quick Search Box Gemini/Bard windows to the standalone Gemini package
-     * when that package is locked, since `com.google.android.apps.bard` delegates its UI there.
-     */
-    fun resolveEffectivePackage(
-        rawPkg: String,
-        className: String?,
-        currentForegroundPackage: String?,
-        lastNonSelfPackage: String?,
-        selfPackage: String,
-        settings: AppLockSettings
-    ): String {
-        if (rawPkg != GOOGLE_QUICK_SEARCH_PACKAGE) {
-            return rawPkg
-        }
-        val isBardLocked = BARD_PACKAGE in settings.instantLockedPackages ||
-            BARD_PACKAGE in settings.timedLockedApps
-        if (!isBardLocked) {
-            return rawPkg
-        }
-
-        val isContinuingBardSession = currentForegroundPackage == BARD_PACKAGE ||
-            (currentForegroundPackage == selfPackage && lastNonSelfPackage == BARD_PACKAGE)
-        if (isContinuingBardSession) {
-            return BARD_PACKAGE
-        }
-
-        if (className.isNullOrBlank()) {
-            return rawPkg
-        }
-        val lowerClass = className.lowercase()
-        val isGeminiActivity = GEMINI_CLASS_MARKERS.any { marker -> marker in lowerClass }
-        return if (isGeminiActivity) BARD_PACKAGE else rawPkg
     }
 }

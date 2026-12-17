@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "604097260233",
+    "project_id": "applock-7e785",
+    "storage_bucket": "applock-7e785.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:604097260233:android:597fffdc224eac5e5a7b18",
+        "android_client_info": {
+          "package_name": "com.applock.pixel"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDF75wXSH3EMWAtp3rk3q3seekrP1FItaM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

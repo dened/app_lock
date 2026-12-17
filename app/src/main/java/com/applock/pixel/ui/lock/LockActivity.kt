@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.applock.pixel.AppLockApplication
+import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.ChallengeType
 
 class LockActivity : FragmentActivity() {
@@ -31,6 +32,14 @@ class LockActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         currentIntent = intent
         val app = application as AppLockApplication
+        AppDiagnostics.logEvent(
+            "lock_screen_shown",
+            mapOf(
+                "target_pkg" to (intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""),
+                "lock_mode" to (intent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT),
+                "challenge_type" to (intent.getStringExtra(EXTRA_CHALLENGE_TYPE) ?: ChallengeType.MATH.name)
+            )
+        )
 
         setContent {
             val view = LocalView.current
@@ -68,6 +77,10 @@ class LockActivity : FragmentActivity() {
                                     addendCount = settings.mathAddendCount,
                                     requiredCount = settings.mathRequiredCount,
                                     onCompleted = {
+                                        AppDiagnostics.logEvent(
+                                            "lock_unlocked",
+                                            mapOf("target_pkg" to targetPackage, "lock_mode" to lockMode, "method" to "math")
+                                        )
                                         app.sessionManager.onChallengeCompleted(targetPackage)
                                         finish()
                                     }
@@ -79,6 +92,10 @@ class LockActivity : FragmentActivity() {
                                     columns = settings.memoryColumns,
                                     rows = settings.memoryRows,
                                     onCompleted = {
+                                        AppDiagnostics.logEvent(
+                                            "lock_unlocked",
+                                            mapOf("target_pkg" to targetPackage, "lock_mode" to lockMode, "method" to "memory")
+                                        )
                                         app.sessionManager.onChallengeCompleted(targetPackage)
                                         finish()
                                     }
@@ -92,6 +109,10 @@ class LockActivity : FragmentActivity() {
                             expectedPatternHash = settings.patternHash,
                             biometricEnabled = settings.biometricEnabled,
                             onUnlocked = {
+                                AppDiagnostics.logEvent(
+                                    "lock_unlocked",
+                                    mapOf("target_pkg" to targetPackage, "lock_mode" to lockMode, "method" to "biometric_or_pattern")
+                                )
                                 app.sessionManager.markInstantUnlocked(targetPackage)
                                 finish()
                             }
@@ -117,6 +138,14 @@ class LockActivity : FragmentActivity() {
     }
 
     private fun goHome() {
+        val activeIntent = currentIntent ?: intent
+        AppDiagnostics.logEvent(
+            "lock_cancelled_home",
+            mapOf(
+                "target_pkg" to (activeIntent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""),
+                "lock_mode" to (activeIntent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT)
+            )
+        )
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK

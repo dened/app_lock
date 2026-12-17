@@ -38,6 +38,7 @@ data class TimedAppRule(
 }
 
 data class AppLockSettings(
+    val lockingEnabled: Boolean = true,
     val instantLockedPackages: Set<String> = emptySet(),
     val timedLockedApps: Map<String, TimedAppRule> = emptyMap(),
     val patternHash: String? = null,
@@ -64,6 +65,7 @@ class AppLockRepository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
 
     private object Keys {
+        val LOCKING_ENABLED = booleanPreferencesKey("locking_enabled")
         val INSTANT_LOCKED = stringSetPreferencesKey("instant_locked_packages")
         val TIMED_LOCKED_JSON = stringPreferencesKey("timed_locked_json")
         val PATTERN_HASH = stringPreferencesKey("pattern_hash")
@@ -84,6 +86,7 @@ class AppLockRepository(private val context: Context) {
         } ?: emptyMap()
 
         AppLockSettings(
+            lockingEnabled = prefs[Keys.LOCKING_ENABLED] ?: false,
             instantLockedPackages = prefs[Keys.INSTANT_LOCKED] ?: emptySet(),
             timedLockedApps = timedMap,
             patternHash = prefs[Keys.PATTERN_HASH],
@@ -96,6 +99,12 @@ class AppLockRepository(private val context: Context) {
             protectSystemSettings = prefs[Keys.PROTECT_SETTINGS] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
         )
+    }
+
+    suspend fun setLockingEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LOCKING_ENABLED] = enabled
+        }
     }
 
     suspend fun toggleInstantLock(packageName: String, enabled: Boolean) {

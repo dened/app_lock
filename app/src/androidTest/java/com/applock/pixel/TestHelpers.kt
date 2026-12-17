@@ -46,11 +46,16 @@ object TestHelpers {
         )
         runShellCommand(
             instrumentation,
+            "settings put secure enabled_accessibility_services null"
+        )
+        Thread.sleep(300L)
+        runShellCommand(
+            instrumentation,
             "settings put secure enabled_accessibility_services $serviceComponent"
         )
         runShellCommand(instrumentation, "settings put secure accessibility_enabled 1")
         // Give the system a brief moment to bind the AccessibilityService
-        Thread.sleep(1_500L)
+        Thread.sleep(2_000L)
     }
 
     fun resetAppState(app: AppLockApplication) = runBlocking {
