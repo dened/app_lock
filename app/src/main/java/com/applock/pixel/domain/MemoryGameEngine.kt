@@ -6,15 +6,19 @@ data class MemoryCard(
     val id: Int,
     val emoji: String,
     val isFaceUp: Boolean = false,
-    val isMatched: Boolean = false
+    val isMatched: Boolean = false,
+    val isGift: Boolean = false
 )
 
 data class MemoryGameState(
     val cards: List<MemoryCard>,
+    val columns: Int = DEFAULT_COLUMNS,
+    val rows: Int = DEFAULT_ROWS,
     val firstSelectedIndex: Int? = null,
     val secondSelectedIndex: Int? = null,
     val matchedPairs: Int = 0,
-    val totalPairs: Int = TOTAL_PAIRS
+    val totalPairs: Int = (columns * rows) / 2,
+    val hasGift: Boolean = (columns * rows) % 2 != 0
 ) {
     val isCompleted: Boolean
         get() = matchedPairs >= totalPairs
@@ -23,10 +27,13 @@ data class MemoryGameState(
         get() = firstSelectedIndex != null && secondSelectedIndex != null
 
     companion object {
-        const val COLUMNS = 5
-        const val ROWS = 6
-        const val TOTAL_CARDS = COLUMNS * ROWS // 30
-        const val TOTAL_PAIRS = TOTAL_CARDS / 2 // 15
+        const val MIN_COLUMNS = 2
+        const val MAX_COLUMNS = 6
+        const val MIN_ROWS = 2
+        const val MAX_ROWS = 8
+        const val DEFAULT_COLUMNS = 5
+        const val DEFAULT_ROWS = 6
+        const val GIFT_EMOJI = "🎁"
     }
 }
 
@@ -36,17 +43,50 @@ object MemoryGameEngine {
         "🐶", "🐱", "🦊", "🐼", "🦁",
         "🐸", "🐵", "🦄", "🐝", "🐢",
         "🍎", "🍕", "🚀", "⭐", "🎈",
-        "🐙", "🦋", "🍓", "⚽", "🚗"
+        "🐙", "🦋", "🍓", "⚽", "🚗",
+        "🌈", "🎸", "🌻", "🐳", "🍩",
+        "🦖", "🎯", "👑", "🍀", "💎"
     )
 
-    fun createNewGame(random: Random = Random.Default): MemoryGameState {
-        val chosen = emojiPool.shuffled(random).take(MemoryGameState.TOTAL_PAIRS)
-        val deck = (chosen + chosen)
+    fun createNewGame(random: Random): MemoryGameState =
+        createNewGame(
+            columns = MemoryGameState.DEFAULT_COLUMNS,
+            rows = MemoryGameState.DEFAULT_ROWS,
+            random = random
+        )
+
+    fun createNewGame(
+        columns: Int = MemoryGameState.DEFAULT_COLUMNS,
+        rows: Int = MemoryGameState.DEFAULT_ROWS,
+        random: Random = Random.Default
+    ): MemoryGameState {
+        val safeCols = columns.coerceIn(MemoryGameState.MIN_COLUMNS, MemoryGameState.MAX_COLUMNS)
+        val safeRows = rows.coerceIn(MemoryGameState.MIN_ROWS, MemoryGameState.MAX_ROWS)
+        val totalCards = safeCols * safeRows
+        val totalPairs = totalCards / 2
+        val hasGift = totalCards % 2 != 0
+
+        val chosen = emojiPool.shuffled(random).take(totalPairs)
+        val baseCards = (chosen + chosen).map { emoji ->
+            MemoryCard(id = 0, emoji = emoji)
+        } + if (hasGift) {
+            listOf(MemoryCard(id = 0, emoji = MemoryGameState.GIFT_EMOJI, isGift = true))
+        } else {
+            emptyList()
+        }
+
+        val deck = baseCards
             .shuffled(random)
-            .mapIndexed { index, emoji ->
-                MemoryCard(id = index, emoji = emoji)
+            .mapIndexed { index, card ->
+                card.copy(id = index)
             }
-        return MemoryGameState(cards = deck)
+        return MemoryGameState(
+            cards = deck,
+            columns = safeCols,
+            rows = safeRows,
+            totalPairs = totalPairs,
+            hasGift = hasGift
+        )
     }
 
     fun onCardClicked(state: MemoryGameState, index: Int): MemoryGameState {
@@ -57,6 +97,11 @@ object MemoryGameEngine {
         if (clicked.isFaceUp || clicked.isMatched) return state
 
         val updatedCards = state.cards.toMutableList()
+        if (clicked.isGift) {
+            updatedCards[index] = clicked.copy(isFaceUp = true, isMatched = true)
+            return state.copy(cards = updatedCards)
+        }
+
         updatedCards[index] = clicked.copy(isFaceUp = true)
 
         val firstIdx = state.firstSelectedIndex

@@ -28,8 +28,14 @@ enum class ChallengeType {
 data class TimedAppRule(
     val packageName: String,
     val intervalMinutes: Int = 15,
-    val challengeType: ChallengeType = ChallengeType.MATH
-)
+    val challengeTypes: Set<ChallengeType> = emptySet(),
+    val challengeType: ChallengeType? = null
+) {
+    fun resolvedChallengeTypes(): Set<ChallengeType> {
+        if (challengeTypes.isNotEmpty()) return challengeTypes
+        return setOf(challengeType ?: ChallengeType.MATH)
+    }
+}
 
 data class AppLockSettings(
     val instantLockedPackages: Set<String> = emptySet(),
@@ -39,6 +45,8 @@ data class AppLockSettings(
     val mathMaxAddend: Int = 7,
     val mathAddendCount: Int = 2,
     val mathRequiredCount: Int = 3,
+    val memoryColumns: Int = 5,
+    val memoryRows: Int = 6,
     val protectSystemSettings: Boolean = true,
     val onboardingCompleted: Boolean = false
 )
@@ -63,6 +71,8 @@ class AppLockRepository(private val context: Context) {
         val MATH_MAX_ADDEND = intPreferencesKey("math_max_addend")
         val MATH_ADDEND_COUNT = intPreferencesKey("math_addend_count")
         val MATH_REQUIRED_COUNT = intPreferencesKey("math_required_count")
+        val MEMORY_COLUMNS = intPreferencesKey("memory_columns")
+        val MEMORY_ROWS = intPreferencesKey("memory_rows")
         val PROTECT_SETTINGS = booleanPreferencesKey("protect_system_settings")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
@@ -81,6 +91,8 @@ class AppLockRepository(private val context: Context) {
             mathMaxAddend = (prefs[Keys.MATH_MAX_ADDEND] ?: 7).coerceIn(2, 50),
             mathAddendCount = (prefs[Keys.MATH_ADDEND_COUNT] ?: 2).coerceIn(2, 5),
             mathRequiredCount = (prefs[Keys.MATH_REQUIRED_COUNT] ?: 3).coerceIn(1, 5),
+            memoryColumns = (prefs[Keys.MEMORY_COLUMNS] ?: 5).coerceIn(2, 6),
+            memoryRows = (prefs[Keys.MEMORY_ROWS] ?: 6).coerceIn(2, 8),
             protectSystemSettings = prefs[Keys.PROTECT_SETTINGS] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
         )
@@ -143,6 +155,13 @@ class AppLockRepository(private val context: Context) {
             prefs[Keys.MATH_MAX_ADDEND] = maxAddend.coerceIn(2, 50)
             prefs[Keys.MATH_ADDEND_COUNT] = addendCount.coerceIn(2, 5)
             prefs[Keys.MATH_REQUIRED_COUNT] = requiredCount.coerceIn(1, 5)
+        }
+    }
+
+    suspend fun updateMemorySettings(columns: Int, rows: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MEMORY_COLUMNS] = columns.coerceIn(2, 6)
+            prefs[Keys.MEMORY_ROWS] = rows.coerceIn(2, 8)
         }
     }
 

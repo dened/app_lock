@@ -16,12 +16,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -39,29 +39,28 @@ import androidx.compose.ui.unit.dp
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.TimedAppRule
 import com.applock.pixel.ui.InstalledAppInfo
+import com.applock.pixel.ui.InstalledAppsLoader
 import kotlin.math.roundToInt
 
 @Composable
 fun TimedLockTab(
     apps: List<InstalledAppInfo>,
     timedRules: Map<String, TimedAppRule>,
+    memoryColumns: Int = 5,
+    memoryRows: Int = 6,
     onSaveRule: (TimedAppRule) -> Unit,
     onRemoveRule: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var editingApp by remember { mutableStateOf<Pair<InstalledAppInfo, TimedAppRule>?>(null) }
 
-    val filtered = remember(apps, query) {
-        if (query.isBlank()) apps
-        else apps.filter {
-            it.label.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true)
-        }
+    val filtered = remember(apps, query, timedRules) {
+        InstalledAppsLoader.filterAndSortApps(apps, query, timedRules.keys)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            text = "Родительский контроль: через N минут использования появляется задание (Арифметика или Мемо 5×6).",
+            text = "Родительский контроль: через N минут использования появляется задание (Арифметика или Мемо ${memoryColumns}×${memoryRows}).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -102,10 +101,11 @@ fun TimedLockTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (rule != null) {
-                                val modeName = if (rule.challengeType == ChallengeType.MATH) {
-                                    "Арифметика"
-                                } else {
-                                    "Мемо 5×6"
+                                val types = rule.resolvedChallengeTypes()
+                                val modeName = when {
+                                    types.size > 1 -> "Арифметика / Мемо ${memoryColumns}×${memoryRows} (случайно)"
+                                    ChallengeType.MATH in types -> "Арифметика"
+                                    else -> "Мемо ${memoryColumns}×${memoryRows}"
                                 }
                                 Text(
                                     text = "Каждые ${rule.intervalMinutes} мин • $modeName",
@@ -134,7 +134,10 @@ fun TimedLockTab(
                             checked = rule != null,
                             onCheckedChange = { checked ->
                                 if (checked) {
-                                    val defaultRule = TimedAppRule(packageName = app.packageName)
+                                    val defaultRule = TimedAppRule(
+                                        packageName = app.packageName,
+                                        challengeTypes = setOf(ChallengeType.MATH)
+                                    )
                                     onSaveRule(defaultRule)
                                     editingApp = app to defaultRule
                                 } else {
@@ -153,6 +156,8 @@ fun TimedLockTab(
         EditTimedRuleDialog(
             appLabel = appInfo.label,
             initialRule = initialRule,
+            memoryColumns = memoryColumns,
+            memoryRows = memoryRows,
             onDismiss = { editingApp = null },
             onSave = { updated ->
                 onSaveRule(updated)
@@ -166,11 +171,21 @@ fun TimedLockTab(
 private fun EditTimedRuleDialog(
     appLabel: String,
     initialRule: TimedAppRule,
+    memoryColumns: Int,
+    memoryRows: Int,
     onDismiss: () -> Unit,
     onSave: (TimedAppRule) -> Unit
 ) {
     var minutes by remember { mutableIntStateOf(initialRule.intervalMinutes) }
-    var challengeType by remember { mutableStateOf(initialRule.challengeType) }
+    var selectedTypes by remember { mutableStateOf(initialRule.resolvedChallengeTypes()) }
+
+    fun toggleType(type: ChallengeType) {
+        selectedTypes = if (type in selectedTypes) {
+            selectedTypes - type
+        } else {
+            selectedTypes + type
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -189,7 +204,7 @@ private fun EditTimedRuleDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Задание для разблокировки:",
+                    text = "Задания для разблокировки:",
                     style = MaterialTheme.typography.titleSmall
                 )
 
@@ -197,12 +212,12 @@ private fun EditTimedRuleDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { challengeType = ChallengeType.MATH }
+                        .clickable { toggleType(ChallengeType.MATH) }
                         .padding(vertical = 4.dp)
                 ) {
-                    RadioButton(
-                        selected = challengeType == ChallengeType.MATH,
-                        onClick = { challengeType = ChallengeType.MATH }
+                    Checkbox(
+                        checked = ChallengeType.MATH in selectedTypes,
+                        onCheckedChange = { toggleType(ChallengeType.MATH) }
                     )
                     Text("Арифметика (сложение)")
                 }
@@ -211,24 +226,42 @@ private fun EditTimedRuleDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { challengeType = ChallengeType.MEMORY }
+                        .clickable { toggleType(ChallengeType.MEMORY) }
                         .padding(vertical = 4.dp)
                 ) {
-                    RadioButton(
-                        selected = challengeType == ChallengeType.MEMORY,
-                        onClick = { challengeType = ChallengeType.MEMORY }
+                    Checkbox(
+                        checked = ChallengeType.MEMORY in selectedTypes,
+                        onCheckedChange = { toggleType(ChallengeType.MEMORY) }
                     )
-                    Text("Игра в Мемо 5×6 (эмодзи)")
+                    Text("Игра в Мемо ${memoryColumns}×${memoryRows} (эмодзи)")
+                }
+
+                if (selectedTypes.size > 1) {
+                    Text(
+                        text = "Будет запускаться случайное из выбранных заданий",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                } else if (selectedTypes.isEmpty()) {
+                    Text(
+                        text = "Выберите хотя бы одно задание",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
             }
         },
         confirmButton = {
             TextButton(
+                enabled = selectedTypes.isNotEmpty(),
                 onClick = {
                     onSave(
                         initialRule.copy(
                             intervalMinutes = minutes,
-                            challengeType = challengeType
+                            challengeTypes = selectedTypes,
+                            challengeType = null
                         )
                     )
                 }

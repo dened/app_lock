@@ -68,4 +68,65 @@ class MemoryGameEngineTest {
         assertEquals(15, state.matchedPairs)
         assertTrue(state.isCompleted)
     }
+
+    @Test
+    fun `custom even grid creates expected pairs without gift`() {
+        val state = MemoryGameEngine.createNewGame(columns = 4, rows = 4, random = Random(5))
+        assertEquals(4, state.columns)
+        assertEquals(4, state.rows)
+        assertEquals(16, state.cards.size)
+        assertEquals(8, state.totalPairs)
+        assertFalse(state.hasGift)
+        assertTrue(state.cards.none { it.isGift })
+    }
+
+    @Test
+    fun `odd grid creates pairs plus one gift card`() {
+        val state = MemoryGameEngine.createNewGame(columns = 3, rows = 3, random = Random(6))
+        assertEquals(9, state.cards.size)
+        assertEquals(4, state.totalPairs)
+        assertTrue(state.hasGift)
+
+        val gifts = state.cards.filter { it.isGift }
+        assertEquals(1, gifts.size)
+        assertEquals(MemoryGameState.GIFT_EMOJI, gifts.first().emoji)
+
+        val nonGiftGroups = state.cards.filterNot { it.isGift }.groupBy { it.emoji }
+        assertEquals(4, nonGiftGroups.size)
+        assertTrue(nonGiftGroups.values.all { it.size == 2 })
+    }
+
+    @Test
+    fun `clicking gift card reveals and matches it without disturbing pair selection`() {
+        var state = MemoryGameEngine.createNewGame(columns = 3, rows = 3, random = Random(7))
+        val giftIndex = state.cards.indexOfFirst { it.isGift }
+        val nonGiftIndex = state.cards.indexOfFirst { !it.isGift }
+
+        // Select a regular card first
+        state = MemoryGameEngine.onCardClicked(state, nonGiftIndex)
+        assertEquals(nonGiftIndex, state.firstSelectedIndex)
+
+        // Click the gift card while firstSelectedIndex is active
+        state = MemoryGameEngine.onCardClicked(state, giftIndex)
+        assertTrue(state.cards[giftIndex].isFaceUp)
+        assertTrue(state.cards[giftIndex].isMatched)
+        assertEquals(nonGiftIndex, state.firstSelectedIndex)
+        assertEquals(null, state.secondSelectedIndex)
+        assertEquals(0, state.matchedPairs)
+    }
+
+    @Test
+    fun `solving all pairs in odd grid completes game`() {
+        var state = MemoryGameEngine.createNewGame(columns = 3, rows = 3, random = Random(8))
+        val pairs = state.cards.indices
+            .filter { !state.cards[it].isGift }
+            .groupBy { state.cards[it].emoji }
+            .values
+        for (pair in pairs) {
+            state = MemoryGameEngine.onCardClicked(state, pair[0])
+            state = MemoryGameEngine.onCardClicked(state, pair[1])
+        }
+        assertEquals(4, state.matchedPairs)
+        assertTrue(state.isCompleted)
+    }
 }

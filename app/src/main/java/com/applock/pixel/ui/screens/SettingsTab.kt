@@ -39,6 +39,7 @@ import kotlin.math.roundToInt
 fun SettingsTab(
     settings: AppLockSettings,
     onUpdateMath: (maxAddend: Int, addendCount: Int, requiredCount: Int) -> Unit,
+    onUpdateMemory: (columns: Int, rows: Int) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleProtectSettings: (Boolean) -> Unit,
     onSavePattern: (List<Int>) -> Unit
@@ -139,6 +140,61 @@ fun SettingsTab(
                     valueRange = 1f..5f,
                     steps = 3
                 )
+            }
+        }
+
+        // Memory game settings
+        Card(modifier = Modifier.fillMaxWidth()) {
+            val totalCards = settings.memoryColumns * settings.memoryRows
+            val pairs = totalCards / 2
+            val hasGift = totalCards % 2 != 0
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Настройки Мемо",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Поле: ${settings.memoryColumns}×${settings.memoryRows} ($pairs пар${if (hasGift) " + 1 подарок 🎁" else ""})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text("Столбцы: ${settings.memoryColumns}")
+                Slider(
+                    value = settings.memoryColumns.toFloat(),
+                    onValueChange = {
+                        onUpdateMemory(
+                            it.roundToInt().coerceIn(2, 6),
+                            settings.memoryRows
+                        )
+                    },
+                    valueRange = 2f..6f,
+                    steps = 3
+                )
+
+                Text("Строки: ${settings.memoryRows}")
+                Slider(
+                    value = settings.memoryRows.toFloat(),
+                    onValueChange = {
+                        onUpdateMemory(
+                            settings.memoryColumns,
+                            it.roundToInt().coerceIn(2, 8)
+                        )
+                    },
+                    valueRange = 2f..8f,
+                    steps = 5
+                )
+
+                if (hasGift) {
+                    Text(
+                        text = "При нечётном количестве плиток под одной из них будет подарок 🎁",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 

@@ -1,10 +1,12 @@
 import java.util.Properties
+import com.google.firebase.appdistribution.gradle.firebaseAppDistribution
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.firebase.appdistribution)
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -19,6 +21,32 @@ val hasReleaseSigning = keystorePropertiesFile.exists() &&
     !keystoreProperties.getProperty("keyAlias").isNullOrBlank() &&
     !keystoreProperties.getProperty("keyPassword").isNullOrBlank()
 
+val versionPropertiesFile = rootProject.file("version.properties")
+val versionProperties = Properties().apply {
+    if (versionPropertiesFile.exists()) {
+        versionPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val isReleaseBuild = gradle.startParameter.taskNames.any { taskName ->
+    val simpleName = taskName.substringAfterLast(':')
+    simpleName.equals("assembleRelease", ignoreCase = true) ||
+        simpleName.equals("bundleRelease", ignoreCase = true) ||
+        simpleName.equals("appDistributionUploadRelease", ignoreCase = true)
+}
+val skipVersionBump = providers.gradleProperty("skipVersionBump").orNull?.toBoolean() == true
+val currentVersionName = versionProperties.getProperty("VERSION_NAME") ?: "1.0.0"
+val currentVersionCode = (versionProperties.getProperty("VERSION_CODE")?.toIntOrNull() ?: 1).let { baseCode ->
+    if (isReleaseBuild && !skipVersionBump) {
+        val nextCode = baseCode + 1
+        versionPropertiesFile.writeText(
+            "VERSION_CODE=$nextCode\nVERSION_NAME=$currentVersionName\n"
+        )
+        nextCode
+    } else {
+        baseCode
+    }
+}
+
 android {
     namespace = "com.applock.pixel"
     compileSdk = 36
@@ -27,8 +55,8 @@ android {
         applicationId = "com.applock.pixel"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = currentVersionCode
+        versionName = currentVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -57,6 +85,17 @@ android {
             )
             ndk {
                 debugSymbolLevel = "FULL"
+            }
+            firebaseAppDistribution {
+                appId = "1:604097260233:android:597fffdc224eac5e5a7b18"
+                artifactType = "APK"
+                groups = "personal"
+                releaseNotes = providers.gradleProperty("releaseNotes").orNull
+                    ?: "Release ${defaultConfig.versionName} (${defaultConfig.versionCode})"
+                val serviceAccountFile = rootProject.file("firebase-service-account.json")
+                if (serviceAccountFile.exists()) {
+                    serviceCredentialsFile = serviceAccountFile.absolutePath
+                }
             }
         }
     }
@@ -89,7 +128,16 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     debugImplementation(libs.androidx.ui.tooling)
+    debugImplementation(libs.androidx.ui.test.manifest)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.uiautomator)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.ui.test.junit4)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
 }

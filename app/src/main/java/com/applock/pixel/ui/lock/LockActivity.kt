@@ -1,33 +1,57 @@
 package com.applock.pixel.ui.lock
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.applock.pixel.AppLockApplication
-import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.data.ChallengeType
 
 class LockActivity : FragmentActivity() {
 
+    private var currentIntent by mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
-
-        val targetPackage = intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
-        val lockMode = intent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT
-        val challengeTypeName = intent.getStringExtra(EXTRA_CHALLENGE_TYPE) ?: ChallengeType.MATH.name
-        val challengeType = runCatching { ChallengeType.valueOf(challengeTypeName) }
-            .getOrDefault(ChallengeType.MATH)
-
-        val appLabel = resolveAppLabel(targetPackage)
+        currentIntent = intent
         val app = application as AppLockApplication
 
         setContent {
-            val settings by app.repository.settingsFlow.collectAsState(initial = AppLockSettings())
+            val view = LocalView.current
+            if (!view.isInEditMode) {
+                SideEffect {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = true
+                    controller.isAppearanceLightNavigationBars = true
+                }
+            }
+            val activeIntent = currentIntent ?: intent
+            val targetPackage = activeIntent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
+            val lockMode = activeIntent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT
+            val challengeTypeName =
+                activeIntent.getStringExtra(EXTRA_CHALLENGE_TYPE) ?: ChallengeType.MATH.name
+            val challengeType = runCatching { ChallengeType.valueOf(challengeTypeName) }
+                .getOrDefault(ChallengeType.MATH)
+
+            val appLabel = resolveAppLabel(targetPackage)
+            val settingsState by app.repository.settingsFlow.collectAsState(initial = null)
+            val settings = settingsState ?: return@setContent
 
             BackHandler {
                 goHome()
@@ -52,6 +76,8 @@ class LockActivity : FragmentActivity() {
                             ChallengeType.MEMORY -> {
                                 MemoryChallengeScreen(
                                     appLabel = appLabel,
+                                    columns = settings.memoryColumns,
+                                    rows = settings.memoryRows,
                                     onCompleted = {
                                         app.sessionManager.onChallengeCompleted(targetPackage)
                                         finish()
@@ -74,6 +100,12 @@ class LockActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        currentIntent = intent
     }
 
     private fun resolveAppLabel(pkg: String): String {

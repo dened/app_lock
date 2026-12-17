@@ -1,10 +1,21 @@
 package com.applock.pixel
 
+import android.app.Activity
+import android.graphics.Color
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
@@ -44,10 +55,22 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         val app = application as AppLockApplication
 
         setContent {
+            val view = LocalView.current
+            if (!view.isInEditMode) {
+                SideEffect {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = true
+                    controller.isAppearanceLightNavigationBars = true
+                }
+            }
             MaterialTheme {
                 val settings by app.repository.settingsFlow.collectAsState(initial = null)
                 val scope = rememberCoroutineScope()
@@ -111,8 +134,12 @@ private fun MainContent(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
+                windowInsets = WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+                ),
                 title = {
                     Text(
                         when (selectedTab) {
@@ -164,6 +191,8 @@ private fun MainContent(
                 1 -> TimedLockTab(
                     apps = installedApps,
                     timedRules = settings.timedLockedApps,
+                    memoryColumns = settings.memoryColumns,
+                    memoryRows = settings.memoryRows,
                     onSaveRule = { rule ->
                         scope.launch { app.repository.setTimedRule(rule) }
                     },
@@ -177,6 +206,11 @@ private fun MainContent(
                     onUpdateMath = { maxAddend, count, required ->
                         scope.launch {
                             app.repository.updateMathSettings(maxAddend, count, required)
+                        }
+                    },
+                    onUpdateMemory = { columns, rows ->
+                        scope.launch {
+                            app.repository.updateMemorySettings(columns, rows)
                         }
                     },
                     onToggleBiometric = { enabled ->

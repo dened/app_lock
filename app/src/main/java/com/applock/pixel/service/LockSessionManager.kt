@@ -2,7 +2,9 @@ package com.applock.pixel.service
 
 import android.os.SystemClock
 
-class LockSessionManager {
+class LockSessionManager(
+    var elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() }
+) {
 
     private val unlockedInstantPackages = mutableSetOf<String>()
     val usageTimer = UsageTimerManager()
@@ -25,12 +27,12 @@ class LockSessionManager {
 
     @Synchronized
     fun onChallengeCompleted(packageName: String) {
-        usageTimer.resetTimer(packageName, SystemClock.elapsedRealtime())
+        usageTimer.resetTimer(packageName, elapsedRealtimeProvider())
     }
 
     @Synchronized
     fun onScreenOff() {
         unlockedInstantPackages.clear()
-        usageTimer.onScreenOff(SystemClock.elapsedRealtime())
+        usageTimer.onScreenOff(elapsedRealtimeProvider())
     }
 }

@@ -10,7 +10,8 @@ local.properties
 *.iml
 .kotlin/
 
-# Release signing secrets (DO NOT COMMIT)
+# Release signing & Firebase secrets (DO NOT COMMIT)
 keystore.properties
 *.jks
 *.keystore
+firebase-service-account.json

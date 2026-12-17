@@ -44,6 +44,26 @@ object InstalledAppsLoader {
             }.sortedBy { it.label.lowercase() }
         }
 
+    /**
+     * Filters [apps] by [query] (matching label or package name) and places
+     * apps whose packageName is in [selectedPackages] first, preserving order.
+     */
+    fun filterAndSortApps(
+        apps: List<InstalledAppInfo>,
+        query: String,
+        selectedPackages: Set<String>
+    ): List<InstalledAppInfo> {
+        val base = if (query.isBlank()) {
+            apps
+        } else {
+            apps.filter {
+                it.label.contains(query, ignoreCase = true) ||
+                    it.packageName.contains(query, ignoreCase = true)
+            }
+        }
+        return base.sortedByDescending { it.packageName in selectedPackages }
+    }
+
     private fun Drawable.toImageBitmap(): ImageBitmap {
         if (this is BitmapDrawable && bitmap != null) {
             return bitmap.asImageBitmap()

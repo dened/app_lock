@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.applock.pixel.ui.InstalledAppInfo
+import com.applock.pixel.ui.InstalledAppsLoader
 
 @Composable
 fun InstantLockTab(
@@ -40,12 +41,8 @@ fun InstantLockTab(
     onToggleLock: (String, Boolean) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val filtered = remember(apps, query) {
-        if (query.isBlank()) apps
-        else apps.filter {
-            it.label.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true)
-        }
+    val filtered = remember(apps, query, lockedPackages) {
+        InstalledAppsLoader.filterAndSortApps(apps, query, lockedPackages)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
