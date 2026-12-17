@@ -44,7 +44,7 @@ def main() -> None:
         return
 
     changelog_updated = any(
-        line.endswith("CHANGELOG.md") or "CHANGELOG.md" in line.split()
+        line.endswith("CHANGELOG.jsonc") or "CHANGELOG.jsonc" in line.split()
         for line in lines
     )
     if changelog_updated:
@@ -56,8 +56,8 @@ def main() -> None:
             {
                 "decision": "continue",
                 "reason": (
-                    "Перед завершением задачи кратко добавь в CHANGELOG.md "
-                    "(в раздел хронологии и при необходимости в актуальную спецификацию), "
+                    "Перед завершением задачи кратко добавь в CHANGELOG.jsonc "
+                    "(в раздел history и при необходимости в specification), "
                     "что и почему было сделано."
                 ),
             },
