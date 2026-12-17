@@ -190,105 +190,195 @@
       "title": "Первичная постановка задачи и создание MVP",
       "timestampUtc": "2026-12-17 10:19–10:30",
       "conversationId": "1515d3de-62cc-4e36-a201-68d14d2f4029",
-      "summary": "Создано нативное Android-приложение для Pixel 8 Pro с двумя типами блокировки (мгновенная по отпечатку/ключу и таймер N минут с играми Арифметика и Мемо), защитой входа в само приложение, AccessibilityService, SYSTEM_ALERT_WINDOW и DataStore."
+      "userRequest": {
+        "targetDevice": "Google Pixel 8 Pro (Android 17)",
+        "lockModes": [
+          "Мгновенная блокировка при старте (например, Telegram) — разблокировка по отпечатку пальца (в идеале) или графическому ключу, чтобы ребёнок случайно ничего не натыкал.",
+          "Родительский контроль по времени (N минут) — во время работы с интервалом N минут показывать экран с заданием: Арифметика (простое сложение, по умолчанию от 1 + 1 до 7 + 7, настраивается макс. слагаемое и кол-во слагаемых, 4 варианта ответа, при ошибке — новое задание, настраиваемое число примеров 1..5 с прогрессом в виде звёздочек) и Игра в Мемо (сетка 5×6, карточки с эмодзи)."
+        ]
+      },
+      "clarificationsAndDecisions": [
+        "Вход в само приложение защищён родительским замком.",
+        "При неверном ответе в арифметике выдаётся новый пример, заработанные звёздочки сохраняются.",
+        "Детекция запуска через AccessibilityService (TYPE_WINDOW_STATE_CHANGED), показ LockActivity поверх окон (SYSTEM_ALERT_WINDOW), DataStore для хранения настроек."
+      ],
+      "changes": [
+        "Создан проект с нуля (MainActivity, OnboardingScreen, InstantLockTab, TimedLockTab, SettingsTab, LockActivity, BiometricPatternLockScreen, MathChallengeScreen, MemoryChallengeScreen, AppLockAccessibilityService, UsageTimerManager, LockSessionManager, AppLockRepository, unit-тесты и app-debug.apk)."
+      ]
     },
     {
       "id": 2,
       "title": "Подготовка релизной сборки, подписи, Google Play и Git",
       "timestampUtc": "2026-12-17 10:38–10:47",
       "conversationId": "575bb94d-e24e-43be-84b0-60cd0b0339a3",
-      "summary": "Сгенерированы release-key.jks и keystore.properties, настроены signingConfigs.release, R8/shrinkResources, Gradle Wrapper, .gitignore; проверены assembleRelease и bundleRelease, создан первый коммит ffc184e."
+      "userRequest": "Собрать релизную версию на телефон, подготовить всё для будущей публикации в Google Play, создать Git-репозиторий и закоммитить изменения (кроме ключей и keystore.properties).",
+      "changes": [
+        "Сгенерирован release-key.jks (RSA 2048, alias app_lock) и keystore.properties.",
+        "В app/build.gradle.kts подключены signingConfigs.release, isMinifyEnabled = true, isShrinkResources = true, ndk { debugSymbolLevel = \"FULL\" }.",
+        "Добавлен Gradle Wrapper (gradlew.bat, gradlew), проверены assembleRelease и bundleRelease (.aab).",
+        "Создан .gitignore (исключены keystore.properties, *.jks, *.keystore, local.properties, build/), создан первый коммит ffc184e в master."
+      ]
     },
     {
       "id": 3,
       "title": "Проблема с блокировкой Google Gemini (com.google.android.apps.bard)",
       "timestampUtc": "2026-12-17 10:44–12:59",
       "conversationId": "7f0f9bc0-3466-4178-9534-8199946d2c86",
-      "summary": "Добавлен resolveEffectivePackage в AppLockAccessibilityService.kt для маппинга окон Google Gemini внутри com.google.android.googlequicksearchbox по маркерам класса (robin, bard, gemini)."
+      "userFeedback": "Не блокируется приложение com.google.android.apps.bard, добавить проверку и логирование.",
+      "rootCause": "com.google.android.apps.bard — лишь иконка-трамплин (stub), а реальные окна Gemini открываются внутри com.google.android.googlequicksearchbox.",
+      "changes": [
+        "В AppLockAccessibilityService.kt добавлено логирование AppLockA11yService и метод resolveEffectivePackage, который подменяет com.google.android.googlequicksearchbox на com.google.android.apps.bard, если className содержит маркеры Gemini (robin, bard, gemini) и bard есть в списке блокировки."
+      ]
     },
     {
       "id": 4,
       "title": "Замена радиокнопок на чекбоксы для выбора мини-игр",
       "timestampUtc": "2026-12-17 10:56–11:00",
       "conversationId": "3c1b23b8-2aa5-402a-8494-1bbec2794c11",
-      "summary": "В TimedAppRule добавлено challengeTypes: Set<ChallengeType> с обратной совместимостью; в TimedLockTab.kt RadioButton заменены на Checkbox со случайным выбором игры; добавлены тесты TimedAppRuleTest.kt."
+      "userFeedback": "Использовать в заданиях для разблокировки не RadioButton, а Checkbox, чтобы можно было выбрать обе игры и они запускались случайно.",
+      "changes": [
+        "В TimedAppRule (AppLockRepository.kt) добавлено challengeTypes: Set<ChallengeType> и resolvedChallengeTypes() с обратной совместимостью со старым JSON.",
+        "В TimedLockTab.kt (EditTimedRuleDialog) радиокнопки заменены на Checkbox; кнопка «Сохранить» блокируется при пустом выборе.",
+        "В AppLockAccessibilityService.kt при срабатывании таймера игра выбирается случайно через randomOrNull().",
+        "Добавлены unit-тесты в TimedAppRuleTest.kt."
+      ]
     },
     {
       "id": 5,
       "title": "Конфликт подписей при установке release поверх debug",
       "timestampUtc": "2026-12-17 11:01",
       "conversationId": "3f257562-bbe3-4491-950e-7a41590c4328",
-      "summary": "Разъяснена ошибка INSTALL_FAILED_UPDATE_INCOMPATIBLE и необходимость adb uninstall com.applock.pixel перед сменой подписи."
+      "userFeedback": "Ошибка INSTALL_FAILED_UPDATE_INCOMPATIBLE при adb install app-release.apk.",
+      "resolution": "Разъяснена необходимость предварительного adb uninstall com.applock.pixel перед переходом с debug-подписи на release-подпись."
     },
     {
       "id": 6,
       "title": "Исправление повторной блокировки по времени и интеграционные тесты с видео",
       "timestampUtc": "2026-12-17 13:01–13:13",
       "conversationId": "6ebd6d2f-1df9-4348-81dd-c4d5ea8a4be2",
-      "summary": "Исправлен сброс currentForegroundPackage при показе LockActivity/MainActivity, игнорирование клавиатуры (inputmethod), применение настроек с первого примера и переоценка при изменении settingsFlow; добавлены интеграционные тесты (6/6 пройдены на Pixel_9a)."
+      "userFeedback": "Не работает блокировка по времени и показ мини-игр; написать интеграционные тесты на основной функционал, настройки игры и смену игры, записать видео-доказательство.",
+      "rootCausesAndFixes": [
+        "При показе LockActivity / MainActivity не сбрасывался currentForegroundPackage, из-за чего после возврата из мини-игры проверка pkg == currentForegroundPackage пропускала повторный запуск таймера.",
+        "Появление экранной клавиатуры (inputmethod) сбрасывало таймер целевого приложения.",
+        "На первом экране LockActivity игнорировались сохранённые настройки игры (mathMaxAddend, mathAddendCount, mathRequiredCount).",
+        "Добавлена немедленная переоценка активного приложения при обновлении settingsFlow."
+      ],
+      "tests": "Добавлены BlockingAndTimedGamesIntegrationTest.kt, GameSettingsIntegrationTest.kt, TestHelpers.kt (6/6 тестов пройдены на эмуляторе Pixel_9a, записано видео)."
     },
     {
       "id": 7,
       "title": "Настройка Firebase App Distribution, иконки приложения, AGENT.md и README.md",
       "timestampUtc": "2026-12-17 13:03–13:23",
       "conversationId": "9f01d1a0-d0f4-417c-9851-87ca8a6cd253",
-      "summary": "Подключён Firebase App Distribution (applock-7e785, группа personal), добавлена адаптивная иконка @mipmap/ic_launcher, загружен первый релиз, созданы AGENT.md и README.md."
+      "userRequest": "Настроить публикацию релизной сборки в Firebase App Distribution для скачивания на телефон; создать AGENT.md и README.md и зафиксировать, что это полностью проект агента с его ответственностью за чистоту и работоспособность кода.",
+      "changes": [
+        "В Firebase Console создан проект AppLock (applock-7e785), приложение com.applock.pixel, группа тестировщиков personal (chuvasov.d@gmail.com).",
+        "Подключён плагин com.google.firebase.appdistribution (5.3.1), настроена секция firebaseAppDistribution в app/build.gradle.kts, добавлен firebase-service-account.json в .gitignore.",
+        "Системная иконка @android:drawable/ic_lock_lock заменена на собственную adaptive/mipmap-иконку @mipmap/ic_launcher (требование App Distribution).",
+        "Выполнена первая тестовая загрузка релиза, созданы AGENT.md и README.md."
+      ]
     },
     {
       "id": 8,
       "title": "Блокировка установки Google Play Protect на телефоне",
       "timestampUtc": "2026-12-17 13:25–13:26",
       "conversationId": "5cd5a1fa-b994-432f-81a4-fc687c3203f8",
-      "summary": "Дана инструкция по установке APK с отключением сканирования Play Protect и снятию Restricted Settings для AccessibilityService на Android 13+."
+      "userFeedback": "Google Play Protect не даёт установить APK с телефона (приложены скриншоты).",
+      "resolution": "Дана инструкция по временному отключению сканирования Play Protect при установке APK из Firebase App Distribution и снятию «Ограниченных настроек» (Restricted Settings) для AccessibilityService на Android 13+."
     },
     {
       "id": 9,
       "title": "Доработки списков, игры «Мемо», отступов под камеру и статус-бара",
       "timestampUtc": "2026-12-17 13:36–13:52",
       "conversationId": "3efc2b36-4203-4f98-ab7e-d3bb4aa0572f",
-      "summary": "Добавлена сортировка отмеченных приложений первыми, настройки сетки Мемо (столбцы 2..6, строки 2..8), подарок 🎁 при нечётном числе карточек, анимация переворота, эмодзи 80% карточки, enableEdgeToEdge с тёмными иконками статус-бара и WindowInsets.safeDrawing; добавлены unit- и UI-тесты."
+      "userFeedback": [
+        "Пакет 1: В списках приложений отмеченные галочкой приложения должны идти первыми; добавить в настройки редактирование количества столбцов и строк для «Мемо» (при нечётном количестве под одной плиткой подарок 🎁); игра «Мемо» должна учитывать область камеры сверху; добавить анимацию переворачивания карточки; эмодзи должны занимать 80% пространства карточки; написать тесты и сделать скриншоты для проверки.",
+        "Пакет 2 (по скриншотам): Контент приложения заходит под статус-бар телефона — весь контент должен располагаться строго ниже статус-бара/камеры, при этом фон должен занимать всё доступное пространство, а статус-бар должен учитывать светлый фон и становиться тёмным."
+      ],
+      "changes": [
+        "В InstalledAppsLoader.kt добавлен filterAndSortApps, применён в InstantLockTab и TimedLockTab.",
+        "В AppLockRepository.kt и SettingsTab.kt добавлены настройки memoryColumns (2..6) и memoryRows (2..8); в MemoryGameEngine.kt расширен пул эмодзи до 30 и добавлена плитка-подарок 🎁 при нечётном числе карточек; в MemoryChallengeScreen.kt реализована анимация переворота и размер эмодзи 80% карточки.",
+        "В MainActivity.kt, LockActivity.kt и themes.xml включены enableEdgeToEdge со светлым стилем панелей (windowLightStatusBar = true, isAppearanceLightStatusBars = true), а на всех экранах применены WindowInsets.safeDrawing при полноэкранном фоне.",
+        "Добавлены unit-тесты (InstalledAppsLoaderTest.kt, MemoryGameEngineTest.kt) и инструментальные тесты (UiFixesVerificationTest.kt, GameSettingsIntegrationTest.kt), проверено скриншотами."
+      ]
     },
     {
       "id": 10,
       "title": "Скилл для публикации в Firebase App Distribution",
       "timestampUtc": "2026-12-17 13:53–13:56",
       "conversationId": "2aa56fc9-76cf-4483-a3ef-9553163a842d",
-      "summary": "Выполнена публикация в Firebase App Distribution и создан воркспейс-скилл .agents/skills/firebase-app-distribution/SKILL.md."
+      "userRequest": "Опубликовать приложение в Firebase и создать для этого скилл.",
+      "changes": [
+        "Выполнена публикация в Firebase App Distribution и создан воркспейс-скилл .agents/skills/firebase-app-distribution/SKILL.md."
+      ]
     },
     {
       "id": 11,
       "title": "Автоматический инкремент versionCode",
       "timestampUtc": "2026-12-17 14:46–14:47",
       "conversationId": "f3e7b195-74f1-4d90-86a5-4a9bb5fea218",
-      "summary": "Создан version.properties и настроен автоинкремент VERSION_CODE на +1 при assembleRelease, bundleRelease и appDistributionUploadRelease."
+      "userRequest": "Добавить автоматическое обновление versionCode.",
+      "changes": [
+        "Создан version.properties (VERSION_CODE, VERSION_NAME).",
+        "В app/build.gradle.kts настроен автоматический инкремент VERSION_CODE на +1 при assembleRelease, bundleRelease и appDistributionUploadRelease (без изменения при debug/тестах; отключается через -PskipVersionBump=true).",
+        "Обновлены AGENT.md и SKILL.md."
+      ]
     },
     {
       "id": 12,
       "title": "Повторная проблема с таймером блокировки в Gemini",
       "timestampUtc": "2026-12-17 14:53–15:01",
       "conversationId": "5c420939-c2ef-4601-924b-0b05b69022ee",
-      "summary": "Вынесен ForegroundPackageResolver, удержана активная сессия Gemini для всех окон googlequicksearchbox, добавлено игнорирование VolumeDialog и маркер assistant.surfaces.voice; опубликован релиз и создан коммит a330f19."
+      "userFeedback": "Снова не срабатывает блокировка Gemini после 1 минуты использования (мини-игра не появляется); после фикса опубликовать сборку и закоммитить код.",
+      "rootCause": "Внутренние окна/диалоги/bottom sheet внутри com.google.android.googlequicksearchbox без маркеров robin/bard/gemini в className, а также VolumeDialog (com.android.systemui) сбрасывали currentForegroundPackage и отменяли timerJob.",
+      "changes": [
+        "Вынесен ForegroundPackageResolver.resolveEffectivePackage: пока активна сессия Gemini (или сразу после возврата из LockActivity), любые окна googlequicksearchbox продолжают засчитываться за Gemini; игнорируется VolumeDialog; добавлен маркер assistant.surfaces.voice.",
+        "Добавлены тесты ForegroundPackageResolverTest.kt.",
+        "Опубликована сборка в Firebase App Distribution и создан коммит a330f19."
+      ]
     },
     {
       "id": 13,
       "title": "Подключение Firebase Analytics и Crashlytics для диагностики на устройстве",
       "timestampUtc": "2026-12-17 15:33–16:13",
       "conversationId": "334de557-0bff-4ee4-9f2b-47b42d62296c",
-      "summary": "Подключены Firebase Analytics и Crashlytics, создан AppDiagnostics.kt и добавлено подробное логирование окон, таймера и запусков LockActivity; опубликована тестовая сборка."
+      "userFeedback": "На реальном устройстве после запуска Gemini тайм-аут в 1 минуту всё равно не срабатывает (возможно, из-за автофокуса поля ввода и поднятия клавиатуры); добавить Google Analytics, Crashlytics и полное логирование жизненного цикла таймера, чтобы выявить причину на устройстве, и выложить релизную сборку для теста.",
+      "changes": [
+        "Добавлен app/google-services.json, подключены Firebase Analytics и Firebase Crashlytics.",
+        "Создан AppDiagnostics.kt для отправки событий, breadcrumbs, custom keys и non-fatal ошибок.",
+        "В AppLockApplication, AppLockAccessibilityService и LockActivity добавлено подробное логирование всех смен окон (включая inputmethod, bard, googlequicksearchbox), запуска/остановки/достижения лимита таймера (timed_monitor_started, timed_monitor_stopped, timed_limit_reached) и попыток запуска LockActivity.",
+        "Собрана и опубликована тестовая релизная сборка в Firebase App Distribution."
+      ]
     },
     {
       "id": 14,
       "title": "Создание CHANGELOG.md и хука авто-напоминания",
       "timestampUtc": "2026-12-17 16:42–17:15",
       "conversationId": "2e723fdd-8da5-412e-bad5-9010585d4199",
-      "summary": "Создан CHANGELOG.md и Stop-хук (.agents/hooks.json, .agents/hooks/changelog-reminder.py) с напоминанием обновлять changelog при наличии незакоммиченных изменений."
+      "userRequest": "Проанализировать все беседы и создать файл changelog со всей историей от изначальной постановки задачи до всех замечаний и доработок, чтобы в случае потери кода можно было воссоздать приложение со всеми требованиями; затем добавить хук на остановку задачи (Stop), напоминающий кратко фиксировать в CHANGELOG.md, что и почему было сделано.",
+      "changes": [
+        "Создан CHANGELOG.md со сводной спецификацией и полной хронологией.",
+        "Создан Stop-хук в .agents/hooks.json и .agents/hooks/changelog-reminder.py, который при нормальном завершении хода (NO_TOOL_CALL, continuationActive == false), если в репозитории есть изменения, но CHANGELOG.md не обновлён, возвращает {\"decision\": \"continue\"} с напоминанием обновить CHANGELOG.md."
+      ]
     },
     {
       "id": 15,
       "title": "Глобальный переключатель блокировки (режим родителя / ребёнка) и перевод changelog в JSONC",
-      "timestampUtc": "2026-12-17 17:21–17:35",
+      "timestampUtc": "2026-12-17 17:21–17:38",
       "conversationId": "697ef9dc-b08f-4482-89a1-0f5c04d13ae3",
-      "summary": "Добавлено lockingEnabled (по умолчанию false), сброс сессий и таймеров через resetSession(), карточка-переключатель MasterLockSwitchBanner в MainActivity, пропуск авторизации при lockingEnabled == false и сброс parentUnlocked на ON_STOP; добавлены тесты (LockSessionManagerTest.kt, ForegroundPackageTrackerTest.kt); changelog переработан в CHANGELOG.jsonc."
+      "userRequest": [
+        "Изменить логику: иметь возможность включить и выключить блокировку сразу одним переключателем, но так чтобы настройки по приложениям оставались (сценарий: родитель пользуется телефоном без блокировок, затем отдаёт телефон ребёнку и включает блокировку одним переключателем — сразу активируются настройки полной блокировки или упражнения по таймауту).",
+        "Уточнения: по умолчанию блокировка выключена; если блокировка выключена, убрать запрос отпечатка/ключа при входе в само приложение App Lock.",
+        "Переработать changelog в формат JSONC, обновить Stop-хук для проверки CHANGELOG.jsonc и сохранить все комментарии/запросы пользователя без сокращений."
+      ],
+      "changes": [
+        "В AppLockRepository.kt добавлено поле lockingEnabled (по умолчанию false в DataStore) и метод setLockingEnabled(enabled: Boolean).",
+        "В LockSessionManager.kt добавлен resetSession() для сброса разблокированных сессий и таймеров при переключении режима.",
+        "В AppLockAccessibilityService.kt и ForegroundPackageTracker.kt отключены запуск экранов блокировки, таймеры и маппинг Gemini при lockingEnabled == false, с отменой timerJob и вызовом resetSession() при переключении.",
+        "В MainActivity.kt добавлена верхняя карточка-переключатель MasterLockSwitchBanner, пропущена проверка отпечатка/ключа при lockingEnabled == false и добавлен сброс parentUnlocked на ON_STOP.",
+        "Добавлены unit-тесты (LockSessionManagerTest.kt, ForegroundPackageTrackerTest.kt); testDebugUnitTest и assembleDebug пройдены успешно.",
+        "Changelog переведён в CHANGELOG.jsonc, а .agents/hooks/changelog-reminder.py обновлён на проверку CHANGELOG.jsonc."
+      ]
     }
   ]
 }
