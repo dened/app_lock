@@ -56,9 +56,9 @@ def main() -> None:
             {
                 "decision": "continue",
                 "reason": (
-                    "Перед завершением задачи кратко добавь запись в CHANGELOG.jsonc "
-                    "(в раздел history: userRequest/userFeedback, changes и при необходимости обнови specification), "
-                    "что и почему было сделано."
+                    "Перед завершением задачи добавь запись в CHANGELOG.jsonc. "
+                    "НЕ читай весь файл — просто выполни команду: "
+                    "python .agents/hooks/append-changelog.py --title \"...\" --user-request \"...\" --changes \"...\""
                 ),
             },
             ensure_ascii=False,
