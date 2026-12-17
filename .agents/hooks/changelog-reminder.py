@@ -56,8 +56,8 @@ def main() -> None:
             {
                 "decision": "continue",
                 "reason": (
-                    "Перед завершением задачи кратко добавь в CHANGELOG.jsonc "
-                    "(в раздел history и при необходимости в specification), "
+                    "Перед завершением задачи кратко добавь запись в CHANGELOG.jsonc "
+                    "(в раздел history: userRequest/userFeedback, changes и при необходимости обнови specification), "
                     "что и почему было сделано."
                 ),
             },
