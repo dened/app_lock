@@ -1,0 +1,16 @@
+# Gradle & build outputs
+.gradle/
+build/
+app/build/
+*/build/
+
+# Local & IDE config
+local.properties
+.idea/
+*.iml
+.kotlin/
+
+# Release signing secrets (DO NOT COMMIT)
+keystore.properties
+*.jks
+*.keystore
