@@ -103,14 +103,13 @@ app/src/
   - Группа тестировщиков по умолчанию: `personal`
   - Плагин `com.google.firebase.appdistribution` (`5.3.1`) настроен в `app/build.gradle.kts`.
   - Авторизация при загрузке: через локальную сессию Firebase CLI (`npx firebase-tools login`) или через файл сервисного аккаунта `firebase-service-account.json` в корне проекта (добавлен в `.gitignore`).
-  - **Публикация новой релизной сборки:**
+  - **Публикация новой релизной сборки (строго через скрипт):**
     ```powershell
-    .\gradlew.bat assembleRelease appDistributionUploadRelease
+    python .agents/scripts/release.py
     ```
-    С кастомным описанием изменений:
-    ```powershell
-    .\gradlew.bat assembleRelease appDistributionUploadRelease -PreleaseNotes="Описание изменений"
-    ```
+    Скрипт автоматически вычисляет новую версию по `## Unreleased` в `CHANGELOG.md` (добавлены фичи `### Added` → повышение minor; иначе → повышение patch; major не меняется), переносит изменения в `## X.Y.Z - YYYY-MM-DD`, обновляет `VERSION_NAME` в `version.properties`, запускает `testDebugUnitTest`, `assembleRelease` (с автоинкрементом `VERSION_CODE`) и `appDistributionUploadRelease` с передачей чейнджлога релиза, после чего коммитит `CHANGELOG.md` и `version.properties`.
+  - **Ведение `CHANGELOG.md`:**
+    - До момента релиза все изменения добавляются в раздел `## Unreleased` по подразделам: `### Added`, `### Behaviour changes`, `### Changed`, `### Fixed`, `### Documentation`, `### Performance`, `### Platforms`.
   - **Важно:** `versionCode` и `versionName` хранятся в `version.properties` в корне проекта; `versionCode` автоматически увеличивается на `+1` при запуске release-сборки (`assembleRelease`, `bundleRelease`, `appDistributionUploadRelease`), если не передан `-PskipVersionBump=true`. Firebase App Distribution требует наличие реальной иконки приложения в APK (`@mipmap/ic_launcher`, а не системной `@android:drawable/...`).
 
 ---

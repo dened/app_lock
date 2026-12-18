@@ -11,6 +11,21 @@ plugins {
     alias(libs.plugins.firebase.crashlytics)
 }
 
+fun readReleaseNotesFromChangelog(changelogFile: File, versionName: String): String? {
+    if (!changelogFile.exists()) return null
+    val lines = changelogFile.readLines()
+    val headerRegex = Regex("""^##\s+${Regex.escape(versionName)}(?:\s|$)""")
+    val startIndex = lines.indexOfFirst { headerRegex.containsMatchIn(it.trim()) }
+    if (startIndex == -1) return null
+    val collected = mutableListOf<String>()
+    for (i in (startIndex + 1) until lines.size) {
+        val line = lines[i]
+        if (line.trimStart().startsWith("## ")) break
+        collected.add(line)
+    }
+    return collected.joinToString("\n").trim().takeIf { it.isNotEmpty() }
+}
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -93,6 +108,7 @@ android {
                 artifactType = "APK"
                 groups = "personal"
                 releaseNotes = providers.gradleProperty("releaseNotes").orNull
+                    ?: readReleaseNotesFromChangelog(rootProject.file("CHANGELOG.md"), currentVersionName)
                     ?: "Release ${defaultConfig.versionName} (${defaultConfig.versionCode})"
                 val serviceAccountFile = rootProject.file("firebase-service-account.json")
                 if (serviceAccountFile.exists()) {

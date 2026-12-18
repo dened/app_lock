@@ -2,6 +2,21 @@ import json
 import subprocess
 import sys
 
+REASON = (
+    "Перед завершением задачи обнови CHANGELOG.md, так как репозиторий был изменён. "
+    "Проверь изменения через git status / git diff, определи тип каждого изменения и добавь "
+    "краткую запись (`- ...`) в раздел `## Unreleased` в соответствующий подраздел "
+    "(создай подраздел в указанном порядке, если его ещё нет):\n"
+    "- `### Added` — новая функциональность\n"
+    "- `### Behaviour changes` — изменения поведения существующей логики\n"
+    "- `### Changed` — рефакторинг, изменения конфигурации или существующих возможностей\n"
+    "- `### Fixed` — исправления багов\n"
+    "- `### Documentation` — документация и инструкции\n"
+    "- `### Performance` — оптимизации производительности\n"
+    "- `### Platforms` — изменения платформы, SDK, сборки или зависимостей\n"
+    "До момента релиза все записи добавляются только в `## Unreleased`."
+)
+
 
 def allow_stop() -> None:
     print(json.dumps({"decision": "allow"}, ensure_ascii=False))
@@ -44,7 +59,7 @@ def main() -> None:
         return
 
     changelog_updated = any(
-        line.endswith("CHANGELOG.jsonc") or "CHANGELOG.jsonc" in line.split()
+        line.endswith("CHANGELOG.md") or "CHANGELOG.md" in line.split()
         for line in lines
     )
     if changelog_updated:
@@ -55,11 +70,7 @@ def main() -> None:
         json.dumps(
             {
                 "decision": "continue",
-                "reason": (
-                    "Перед завершением задачи добавь запись в CHANGELOG.jsonc. "
-                    "НЕ читай весь файл — просто выполни команду: "
-                    "python .agents/hooks/append-changelog.py --title \"...\" --user-request \"...\" --changes \"...\""
-                ),
+                "reason": REASON,
             },
             ensure_ascii=False,
         )
