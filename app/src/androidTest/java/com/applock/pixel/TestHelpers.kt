@@ -89,22 +89,33 @@ object TestHelpers {
     }
 
     /**
-     * Reads the current math expression (`a + b + ... = ?`) from the UI,
-     * clicks the correct answer button, and returns the parsed list of addends.
+     * Reads the current math expression (`a + b + ... = ?`, `? + b = c`, or `a + ? = c`)
+     * from the UI, enters the correct answer on the keypad, taps OK, and returns the addends.
      */
     fun solveCurrentMathProblem(device: UiDevice): List<Int> {
-        val exprObj = device.wait(Until.findObject(By.textContains("= ?")), 5_000L)
+        val exprObj = device.wait(Until.findObject(By.textContains("?")), 6_000L)
             ?: error("Math expression not found on screen")
         val exprText = exprObj.text
-        val addends = exprText
-            .substringBefore("=")
-            .split("+")
-            .map { it.trim().toInt() }
-        val sum = addends.sum()
+        val (lhs, rhs) = exprText.split("=").map { it.trim() }
+        val (addends, answer) = if (rhs == "?") {
+            val parsed = lhs.split("+").map { it.trim().toInt() }
+            parsed to parsed.sum()
+        } else {
+            val total = rhs.toInt()
+            val known = lhs.split("+").map { it.trim() }.first { it != "?" }.toInt()
+            val missing = total - known
+            listOf(known, missing) to missing
+        }
 
-        val answerBtn = device.wait(Until.findObject(By.text(sum.toString())), 3_000L)
-            ?: error("Answer button '$sum' not found for expression '$exprText'")
-        answerBtn.click()
+        answer.toString().forEach { digit ->
+            val digitBtn = device.wait(Until.findObject(By.text(digit.toString())), 3_000L)
+                ?: error("Keypad digit '$digit' not found for expression '$exprText'")
+            digitBtn.click()
+        }
+        val okBtn = device.wait(Until.findObject(By.text("OK")), 3_000L)
+            ?: error("OK button not found for expression '$exprText'")
+        okBtn.click()
+        device.wait(Until.gone(By.textContains("Правильно")), 6_000L)
         device.waitForIdle(1_000L)
         return addends
     }

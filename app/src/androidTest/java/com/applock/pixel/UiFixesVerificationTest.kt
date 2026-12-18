@@ -95,7 +95,9 @@ class UiFixesVerificationTest {
                     onUpdateMemory = { _, _ -> },
                     onToggleBiometric = {},
                     onToggleProtectSettings = {},
-                    onSavePattern = {}
+                    onSavePattern = {},
+                    onLaunchMemory = {},
+                    onLaunchMath = {}
                 )
             }
         }

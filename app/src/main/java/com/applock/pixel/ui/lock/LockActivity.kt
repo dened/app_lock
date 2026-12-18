@@ -1,3 +1,4 @@
+
 package com.applock.pixel.ui.lock
 
 import android.content.Intent
@@ -26,40 +27,73 @@ class LockActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.light(
+                Color.TRANSPARENT,
+                Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                Color.TRANSPARENT,
+                Color.TRANSPARENT
+            )
         )
+
         super.onCreate(savedInstanceState)
         currentIntent = intent
+
         val app = application as AppLockApplication
+
         AppDiagnostics.logEvent(
             "lock_screen_shown",
             mapOf(
-                "target_pkg" to (intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""),
-                "lock_mode" to (intent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT),
-                "challenge_type" to (intent.getStringExtra(EXTRA_CHALLENGE_TYPE) ?: ChallengeType.MATH.name)
+                "target_pkg" to (
+                        intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
+                        ),
+                "lock_mode" to (
+                        intent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT
+                        ),
+                "challenge_type" to (
+                        intent.getStringExtra(EXTRA_CHALLENGE_TYPE)
+                            ?: ChallengeType.MATH.name
+                        )
             )
         )
 
         setContent {
             val view = LocalView.current
+
             if (!view.isInEditMode) {
                 SideEffect {
-                    val controller = WindowCompat.getInsetsController(window, view)
+                    val controller = WindowCompat.getInsetsController(
+                        window,
+                        view
+                    )
+
                     controller.isAppearanceLightStatusBars = true
                     controller.isAppearanceLightNavigationBars = true
                 }
             }
+
             val activeIntent = currentIntent ?: intent
-            val targetPackage = activeIntent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
-            val lockMode = activeIntent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT
+
+            val targetPackage =
+                activeIntent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
+
+            val lockMode =
+                activeIntent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT
+
             val challengeTypeName =
-                activeIntent.getStringExtra(EXTRA_CHALLENGE_TYPE) ?: ChallengeType.MATH.name
-            val challengeType = runCatching { ChallengeType.valueOf(challengeTypeName) }
-                .getOrDefault(ChallengeType.MATH)
+                activeIntent.getStringExtra(EXTRA_CHALLENGE_TYPE)
+                    ?: ChallengeType.MATH.name
+
+            val challengeType = runCatching {
+                ChallengeType.valueOf(challengeTypeName)
+            }.getOrDefault(ChallengeType.MATH)
 
             val appLabel = resolveAppLabel(targetPackage)
-            val settingsState by app.repository.settingsFlow.collectAsState(initial = null)
+
+            val settingsState by app.repository.settingsFlow
+                .collectAsState(initial = null)
+
             val settings = settingsState ?: return@setContent
 
             BackHandler {
@@ -76,16 +110,22 @@ class LockActivity : FragmentActivity() {
                                     maxAddend = settings.mathMaxAddend,
                                     addendCount = settings.mathAddendCount,
                                     requiredCount = settings.mathRequiredCount,
+                                    repository = app.repository,
                                     onCompleted = {
                                         AppDiagnostics.logEvent(
                                             "lock_unlocked",
-                                            mapOf("target_pkg" to targetPackage, "lock_mode" to lockMode, "method" to "math")
+                                            mapOf(
+                                                "target_pkg" to targetPackage,
+                                                "lock_mode" to lockMode,
+                                                "method" to "math"
+                                            )
                                         )
                                         app.sessionManager.onChallengeCompleted(targetPackage)
                                         finish()
                                     }
                                 )
                             }
+
                             ChallengeType.MEMORY -> {
                                 MemoryChallengeScreen(
                                     appLabel = appLabel,
@@ -94,15 +134,23 @@ class LockActivity : FragmentActivity() {
                                     onCompleted = {
                                         AppDiagnostics.logEvent(
                                             "lock_unlocked",
-                                            mapOf("target_pkg" to targetPackage, "lock_mode" to lockMode, "method" to "memory")
+                                            mapOf(
+                                                "target_pkg" to targetPackage,
+                                                "lock_mode" to lockMode,
+                                                "method" to "memory"
+                                            )
                                         )
-                                        app.sessionManager.onChallengeCompleted(targetPackage)
+
+                                        app.sessionManager
+                                            .onChallengeCompleted(targetPackage)
+
                                         finish()
                                     }
                                 )
                             }
                         }
                     }
+
                     else -> {
                         BiometricPatternLockScreen(
                             appLabel = appLabel,
@@ -111,9 +159,16 @@ class LockActivity : FragmentActivity() {
                             onUnlocked = {
                                 AppDiagnostics.logEvent(
                                     "lock_unlocked",
-                                    mapOf("target_pkg" to targetPackage, "lock_mode" to lockMode, "method" to "biometric_or_pattern")
+                                    mapOf(
+                                        "target_pkg" to targetPackage,
+                                        "lock_mode" to lockMode,
+                                        "method" to "biometric_or_pattern"
+                                    )
                                 )
-                                app.sessionManager.markInstantUnlocked(targetPackage)
+
+                                app.sessionManager
+                                    .markInstantUnlocked(targetPackage)
+
                                 finish()
                             }
                         )
@@ -131,6 +186,7 @@ class LockActivity : FragmentActivity() {
 
     private fun resolveAppLabel(pkg: String): String {
         if (pkg.isBlank()) return "Приложение"
+
         return runCatching {
             val info = packageManager.getApplicationInfo(pkg, 0)
             packageManager.getApplicationLabel(info).toString()
@@ -139,17 +195,24 @@ class LockActivity : FragmentActivity() {
 
     private fun goHome() {
         val activeIntent = currentIntent ?: intent
+
         AppDiagnostics.logEvent(
             "lock_cancelled_home",
             mapOf(
-                "target_pkg" to (activeIntent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""),
-                "lock_mode" to (activeIntent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT)
+                "target_pkg" to (
+                        activeIntent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
+                        ),
+                "lock_mode" to (
+                        activeIntent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT
+                        )
             )
         )
+
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
+
         startActivity(homeIntent)
         finish()
     }

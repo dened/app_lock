@@ -1,6 +1,7 @@
 package com.applock.pixel
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -67,6 +68,8 @@ import com.applock.pixel.ui.screens.OnboardingScreen
 import com.applock.pixel.ui.screens.SettingsTab
 import com.applock.pixel.ui.screens.TimedLockTab
 import kotlinx.coroutines.launch
+import com.applock.pixel.data.ChallengeType
+import com.applock.pixel.ui.lock.LockActivity
 
 class MainActivity : FragmentActivity() {
 
@@ -262,6 +265,24 @@ private fun MainContent(
                     },
                     onSavePattern = { pattern ->
                         scope.launch { app.repository.savePattern(pattern) }
+                    },
+                    onLaunchMemory = {
+                        context.startActivity(
+                            Intent(context, LockActivity::class.java).apply {
+                                putExtra("extra_target_package", "")
+                                putExtra("extra_lock_mode", "mode_challenge")
+                                putExtra("extra_challenge_type", ChallengeType.MEMORY.name)
+                            }
+                        )
+                    },
+                    onLaunchMath = {
+                        context.startActivity(
+                            Intent(context, LockActivity::class.java).apply {
+                                putExtra("extra_target_package", "")
+                                putExtra("extra_lock_mode", "mode_challenge")
+                                putExtra("extra_challenge_type", ChallengeType.MATH.name)
+                            }
+                        )
                     }
                 )
             }

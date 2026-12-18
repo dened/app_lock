@@ -42,7 +42,9 @@ fun SettingsTab(
     onUpdateMemory: (columns: Int, rows: Int) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleProtectSettings: (Boolean) -> Unit,
-    onSavePattern: (List<Int>) -> Unit
+    onSavePattern: (List<Int>) -> Unit,
+    onLaunchMemory: () -> Unit,
+    onLaunchMath: () -> Unit
 ) {
     val context = LocalContext.current
     val accessibilityActive = remember { isAccessibilityEnabled(context) }
@@ -194,6 +196,34 @@ fun SettingsTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        // Game launch
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Запуск игр",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                OutlinedButton(
+                    onClick = onLaunchMemory,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Запустить Мемо")
+                }
+
+                OutlinedButton(
+                    onClick = onLaunchMath,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Запустить Матчелендж")
                 }
             }
         }
