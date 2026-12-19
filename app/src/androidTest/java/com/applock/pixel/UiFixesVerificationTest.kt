@@ -91,7 +91,7 @@ class UiFixesVerificationTest {
             MaterialTheme {
                 SettingsTab(
                     settings = AppLockSettings(memoryColumns = 3, memoryRows = 3),
-                    onUpdateMath = { _, _, _ -> },
+                    onOpenMathSettings = {},
                     onUpdateMemory = { _, _ -> },
                     onToggleBiometric = {},
                     onToggleProtectSettings = {},

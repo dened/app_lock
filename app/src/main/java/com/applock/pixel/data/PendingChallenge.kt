@@ -14,7 +14,8 @@ data class PendingChallenge(
     val mathProblem: MathProblem? = null,
     val mathSolvedCount: Int = 0,
     val mathMaxAddend: Int? = null,
-    val mathAddendCount: Int? = null
+    val mathAddendCount: Int? = null,
+    val mathSettings: MathChallengeSettings? = null
 ) {
     /**
      * Returns the saved math problem and solved count only if they match the current difficulty settings.
@@ -23,6 +24,17 @@ data class PendingChallenge(
         if (challengeType != ChallengeType.MATH) return null
         val savedProblem = mathProblem ?: return null
         if (mathMaxAddend != maxAddend || mathAddendCount != addendCount) return null
+        return savedProblem to mathSolvedCount
+    }
+
+    /**
+     * Returns the saved math problem and solved count only if they match the current [MathChallengeSettings].
+     */
+    fun matchingMathState(settings: MathChallengeSettings): Pair<MathProblem, Int>? {
+        if (challengeType != ChallengeType.MATH) return null
+        val savedProblem = mathProblem ?: return null
+        val savedSettings = mathSettings ?: return null
+        if (savedSettings.sanitized() != settings.sanitized()) return null
         return savedProblem to mathSolvedCount
     }
 }

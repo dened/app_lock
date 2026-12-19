@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.applock.pixel.data.AppLockRepository
+import com.applock.pixel.data.MathChallengeSettings
 import com.applock.pixel.ui.lock.MathChallengeScreen
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,7 +35,7 @@ class MathChallengeScreenTest {
             lhs.split("+").sumOf { it.trim().toInt() }
         } else {
             val total = rhs.toInt()
-            val known = lhs.split("+").map { it.trim() }.first { it != "?" }.toInt()
+            val known = lhs.split("+").map { it.trim() }.filter { it != "?" }.sumOf { it.toInt() }
             total - known
         }
     }
@@ -56,9 +57,7 @@ class MathChallengeScreenTest {
             MaterialTheme {
                 MathChallengeScreen(
                     appLabel = "Test App",
-                    maxAddend = 7,
-                    addendCount = 2,
-                    requiredCount = 2,
+                    mathSettings = MathChallengeSettings(requiredCount = 2),
                     repository = repository,
                     onCompleted = { completed = true }
                 )
@@ -107,9 +106,7 @@ class MathChallengeScreenTest {
             MaterialTheme {
                 MathChallengeScreen(
                     appLabel = "Test App",
-                    maxAddend = 7,
-                    addendCount = 2,
-                    requiredCount = 2,
+                    mathSettings = MathChallengeSettings(requiredCount = 2),
                     repository = repository,
                     onCompleted = { completed = true }
                 )

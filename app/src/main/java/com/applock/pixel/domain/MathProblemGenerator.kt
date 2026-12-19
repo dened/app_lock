@@ -1,6 +1,7 @@
 
 package com.applock.pixel.domain
 
+import com.applock.pixel.data.MathChallengeSettings
 import com.applock.pixel.data.MathFactProgress
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
@@ -29,36 +30,45 @@ object MathProblemGenerator {
     private const val TOP_CANDIDATES = 8
 
     fun generate(
+        settings: MathChallengeSettings,
+        random: Random = Random.Default
+    ): MathProblem {
+        return generateRandom(
+            settings = settings.sanitized(),
+            random = random
+        )
+    }
+
+    fun generate(
         maxAddend: Int = 7,
         addendCount: Int = 2,
         random: Random = Random.Default
     ): MathProblem {
-        return generateRandom(
+        val settings = MathChallengeSettings.fromLegacy(
             maxAddend = maxAddend,
             addendCount = addendCount,
+            enabledTypes = MathProblemType.entries.toSet()
+        )
+        return generateRandom(
+            settings = settings,
             random = random
         )
     }
 
     fun generateAdaptive(
-        maxAddend: Int,
-        addendCount: Int,
+        settings: MathChallengeSettings,
         progress: Map<String, MathFactProgress>,
         previousFactKey: String? = null,
         random: Random = Random.Default
     ): MathProblem {
-        val safeMax = maxAddend.coerceIn(2, 50)
-        val safeCount = addendCount.coerceIn(2, 5)
-
+        val safeSettings = settings.sanitized()
         val candidates = LinkedHashMap<String, MathProblem>()
 
         repeat(CANDIDATE_COUNT) {
             val problem = generateRandom(
-                maxAddend = safeMax,
-                addendCount = safeCount,
+                settings = safeSettings,
                 random = random
             )
-
             candidates[problem.progressKey] = problem
         }
 
@@ -68,7 +78,6 @@ object MathProblemGenerator {
             .filter { it.progressKey != previousFactKey }
             .map { problem ->
                 val factProgress = progress[problem.progressKey]
-
                 problem to calculatePriority(
                     progress = factProgress,
                     now = now,
@@ -79,15 +88,33 @@ object MathProblemGenerator {
 
         if (scored.isEmpty()) {
             return generateRandom(
-                maxAddend = safeMax,
-                addendCount = safeCount,
+                settings = safeSettings,
                 random = random
             )
         }
 
         val top = scored.take(TOP_CANDIDATES)
-
         return weightedChoice(top, random)
+    }
+
+    fun generateAdaptive(
+        maxAddend: Int,
+        addendCount: Int,
+        progress: Map<String, MathFactProgress>,
+        previousFactKey: String? = null,
+        random: Random = Random.Default
+    ): MathProblem {
+        val settings = MathChallengeSettings.fromLegacy(
+            maxAddend = maxAddend,
+            addendCount = addendCount,
+            enabledTypes = MathProblemType.entries.toSet()
+        )
+        return generateAdaptive(
+            settings = settings,
+            progress = progress,
+            previousFactKey = previousFactKey,
+            random = random
+        )
     }
 
     private fun calculatePriority(
@@ -152,41 +179,58 @@ object MathProblemGenerator {
         return candidates.last().first
     }
 
+    private fun pickType(
+        enabledTypes: Set<MathProblemType>,
+        random: Random
+    ): MathProblemType {
+        val weighted = listOf(
+            MathProblemType.ADDITION to 50,
+            MathProblemType.DOUBLING to 30,
+            MathProblemType.MISSING_ADDEND to 20
+        ).filter { it.first in enabledTypes }
+
+        if (weighted.isEmpty()) return MathProblemType.ADDITION
+        if (weighted.size == 1) return weighted[0].first
+
+        val total = weighted.sumOf { it.second }
+        var roll = random.nextInt(total)
+        for ((type, weight) in weighted) {
+            roll -= weight
+            if (roll < 0) return type
+        }
+        return weighted.last().first
+    }
+
     private fun generateRandom(
-        maxAddend: Int,
-        addendCount: Int,
+        settings: MathChallengeSettings,
         random: Random
     ): MathProblem {
-        val safeMax = maxAddend.coerceIn(2, 50)
-        val safeCount = addendCount.coerceIn(2, 5)
-
-        return when (random.nextInt(100)) {
-            in 0..49 -> generateAddition(safeMax, safeCount, random)
-            in 50..79 -> generateDoubling(safeMax, random)
-            else -> generateMissingAddend(safeMax, random)
+        return when (pickType(settings.enabledTypes, random)) {
+            MathProblemType.ADDITION -> generateAddition(settings, random)
+            MathProblemType.DOUBLING -> generateDoubling(settings, random)
+            MathProblemType.MISSING_ADDEND -> generateMissingAddend(settings, random)
         }
     }
 
     private fun generateAddition(
-        max: Int,
-        count: Int,
+        settings: MathChallengeSettings,
         random: Random
     ): MathProblem {
-        val addends = MutableList(count) {
-            random.nextInt(1, max + 1)
+        val count = settings.additionAddendCount
+        val addends = MutableList(count) { index ->
+            settings.additionAddendOptions[index].random(random)
         }
 
-        // Не создаём удвоение в обычном сложении из двух чисел.
+        // Не создаём удвоение в обычном сложении из двух чисел,
+        // если во втором наборе есть другие допустимые числа.
         if (count == 2 && addends[0] == addends[1]) {
-            addends[1] = if (addends[0] == max) {
-                addends[0] - 1
-            } else {
-                addends[0] + 1
+            val alternatives = settings.additionAddendOptions[1].filter { it != addends[0] }
+            if (alternatives.isNotEmpty()) {
+                addends[1] = alternatives.random(random)
             }
         }
 
         val answer = addends.sum()
-
         val key = addends.sorted().joinToString("+")
 
         return MathProblem(
@@ -198,44 +242,43 @@ object MathProblemGenerator {
     }
 
     private fun generateDoubling(
-        max: Int,
+        settings: MathChallengeSettings,
         random: Random
     ): MathProblem {
-        val number = random.nextInt(1, max + 1)
-        val answer = number * 2
+        val number = random.nextInt(1, settings.doublingMaxNumber + 1)
+        val count = settings.doublingAddendCount
+        val addends = List(count) { number }
+        val answer = number * count
 
         return MathProblem(
-            expressionText = "$number + $number = ?",
+            expressionText = "${addends.joinToString(" + ")} = ?",
             correctAnswer = answer,
             type = MathProblemType.DOUBLING,
-            factKey = "$number+$number"
+            factKey = addends.joinToString("+")
         )
     }
 
     private fun generateMissingAddend(
-        max: Int,
+        settings: MathChallengeSettings,
         random: Random
     ): MathProblem {
-        val first = random.nextInt(1, max + 1)
-        val second = random.nextInt(1, max + 1)
-
-        val answer = first + second
-
-        val hideFirst = random.nextBoolean()
-
-        val expression = if (hideFirst) {
-            "? + $second = $answer"
-        } else {
-            "$first + ? = $answer"
+        val count = settings.missingAddendCount
+        val addends = List(count) { index ->
+            settings.missingAddendOptions[index].random(random)
         }
 
-        val key = listOf(first, second)
-            .sorted()
-            .joinToString("+")
+        val answer = addends.sum()
+        val hiddenIndex = settings.missingAddendPositions.random(random)
+
+        val parts = addends.mapIndexed { index, value ->
+            if (index == hiddenIndex) "?" else value.toString()
+        }
+
+        val key = addends.sorted().joinToString("+")
 
         return MathProblem(
-            expressionText = expression,
-            correctAnswer = if (hideFirst) first else second,
+            expressionText = "${parts.joinToString(" + ")} = $answer",
+            correctAnswer = addends[hiddenIndex],
             type = MathProblemType.MISSING_ADDEND,
             factKey = key
         )

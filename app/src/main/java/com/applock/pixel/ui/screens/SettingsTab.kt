@@ -32,13 +32,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.applock.pixel.data.AppLockSettings
+import com.applock.pixel.domain.MathProblemType
 import com.applock.pixel.ui.components.PatternLockView
 import kotlin.math.roundToInt
 
 @Composable
 fun SettingsTab(
     settings: AppLockSettings,
-    onUpdateMath: (maxAddend: Int, addendCount: Int, requiredCount: Int) -> Unit,
+    onOpenMathSettings: () -> Unit,
     onUpdateMemory: (columns: Int, rows: Int) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleProtectSettings: (Boolean) -> Unit,
@@ -94,54 +95,39 @@ fun SettingsTab(
 
         // Math settings
         Card(modifier = Modifier.fillMaxWidth()) {
+            val mathSettings = settings.mathSettings.sanitized()
+            val activeTypeNames = mathSettings.enabledTypes.sortedBy { it.ordinal }.map {
+                when (it) {
+                    MathProblemType.ADDITION -> "Сложение"
+                    MathProblemType.DOUBLING -> "Удвоение"
+                    MathProblemType.MISSING_ADDEND -> "Пропущенное слагаемое"
+                }
+            }.joinToString(", ")
+
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Настройки арифметики",
+                    text = "Математический челлендж",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Типы: $activeTypeNames",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Примеров для разблокировки: ${mathSettings.requiredCount}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(12.dp))
-
-                Text("Максимальное слагаемое: ${settings.mathMaxAddend}")
-                Slider(
-                    value = settings.mathMaxAddend.toFloat(),
-                    onValueChange = {
-                        onUpdateMath(
-                            it.roundToInt().coerceIn(2, 50),
-                            settings.mathAddendCount,
-                            settings.mathRequiredCount
-                        )
-                    },
-                    valueRange = 2f..50f
-                )
-
-                Text("Количество слагаемых: ${settings.mathAddendCount}")
-                Slider(
-                    value = settings.mathAddendCount.toFloat(),
-                    onValueChange = {
-                        onUpdateMath(
-                            settings.mathMaxAddend,
-                            it.roundToInt().coerceIn(2, 5),
-                            settings.mathRequiredCount
-                        )
-                    },
-                    valueRange = 2f..5f,
-                    steps = 2
-                )
-
-                Text("Примеров для разблокировки: ${settings.mathRequiredCount} (от 1 до 5)")
-                Slider(
-                    value = settings.mathRequiredCount.toFloat(),
-                    onValueChange = {
-                        onUpdateMath(
-                            settings.mathMaxAddend,
-                            settings.mathAddendCount,
-                            it.roundToInt().coerceIn(1, 5)
-                        )
-                    },
-                    valueRange = 1f..5f,
-                    steps = 3
-                )
+                OutlinedButton(
+                    onClick = onOpenMathSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Настроить математику")
+                }
             }
         }
 

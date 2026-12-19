@@ -50,6 +50,7 @@ data class AppLockSettings(
     val mathMaxAddend: Int = 7,
     val mathAddendCount: Int = 2,
     val mathRequiredCount: Int = 3,
+    val mathSettings: MathChallengeSettings = MathChallengeSettings(),
     val memoryColumns: Int = 5,
     val memoryRows: Int = 6,
     val protectSystemSettings: Boolean = true,
@@ -84,6 +85,7 @@ class AppLockRepository(private val context: Context) {
         val MATH_MAX_ADDEND = intPreferencesKey("math_max_addend")
         val MATH_ADDEND_COUNT = intPreferencesKey("math_addend_count")
         val MATH_REQUIRED_COUNT = intPreferencesKey("math_required_count")
+        val MATH_SETTINGS_JSON = stringPreferencesKey("math_settings_json")
         val MATH_PROGRESS_JSON = stringPreferencesKey("math_progress_json")
 
         val MEMORY_COLUMNS = intPreferencesKey("memory_columns")
@@ -100,6 +102,15 @@ class AppLockRepository(private val context: Context) {
             val timedMap = decodeTimedMap(
                 prefs[Keys.TIMED_LOCKED_JSON]
             )
+            val legacyMaxAddend = (prefs[Keys.MATH_MAX_ADDEND] ?: 7).coerceIn(2, 50)
+            val legacyAddendCount = (prefs[Keys.MATH_ADDEND_COUNT] ?: 2).coerceIn(2, 5)
+            val legacyRequiredCount = (prefs[Keys.MATH_REQUIRED_COUNT] ?: 3).coerceIn(1, 5)
+            val mathSettings = decodeMathSettings(prefs[Keys.MATH_SETTINGS_JSON])
+                ?: MathChallengeSettings.fromLegacy(
+                    maxAddend = legacyMaxAddend,
+                    addendCount = legacyAddendCount,
+                    requiredCount = legacyRequiredCount
+                )
 
             AppLockSettings(
                 lockingEnabled = prefs[Keys.LOCKING_ENABLED] ?: false,
@@ -107,9 +118,10 @@ class AppLockRepository(private val context: Context) {
                 timedLockedApps = timedMap,
                 patternHash = prefs[Keys.PATTERN_HASH],
                 biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: true,
-                mathMaxAddend = (prefs[Keys.MATH_MAX_ADDEND] ?: 7).coerceIn(2, 50),
-                mathAddendCount = (prefs[Keys.MATH_ADDEND_COUNT] ?: 2).coerceIn(2, 5),
-                mathRequiredCount = (prefs[Keys.MATH_REQUIRED_COUNT] ?: 3).coerceIn(1, 5),
+                mathMaxAddend = legacyMaxAddend,
+                mathAddendCount = legacyAddendCount,
+                mathRequiredCount = mathSettings.requiredCount,
+                mathSettings = mathSettings,
                 memoryColumns = (prefs[Keys.MEMORY_COLUMNS] ?: 5).coerceIn(2, 6),
                 memoryRows = (prefs[Keys.MEMORY_ROWS] ?: 6).coerceIn(2, 8),
                 protectSystemSettings = prefs[Keys.PROTECT_SETTINGS] ?: true,
@@ -152,6 +164,40 @@ class AppLockRepository(private val context: Context) {
             }
         }
         return resolved
+    }
+
+    suspend fun savePendingMathState(
+        packageName: String,
+        problem: MathProblem,
+        solvedCount: Int,
+        mathSettings: MathChallengeSettings
+    ) {
+        if (packageName.isBlank()) return
+        val safeSettings = mathSettings.sanitized()
+        context.dataStore.edit { prefs ->
+            val pendingMap = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+
+            val current = pendingMap[packageName]
+            if (current != null &&
+                current.challengeType == ChallengeType.MATH &&
+                current.mathProblem == problem &&
+                current.mathSolvedCount == solvedCount &&
+                current.mathSettings?.sanitized() == safeSettings
+            ) {
+                return@edit
+            }
+
+            pendingMap[packageName] = PendingChallenge(
+                packageName = packageName,
+                challengeType = ChallengeType.MATH,
+                mathProblem = problem,
+                mathSolvedCount = solvedCount,
+                mathSettings = safeSettings
+            )
+            prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
+        }
     }
 
     suspend fun savePendingMathState(
@@ -397,15 +443,30 @@ class AppLockRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateMathSettings(settings: MathChallengeSettings) {
+        val safe = settings.sanitized()
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MATH_SETTINGS_JSON] = json.encodeToString(safe)
+            prefs[Keys.MATH_REQUIRED_COUNT] = safe.requiredCount
+            prefs[Keys.MATH_ADDEND_COUNT] = safe.additionAddendCount
+        }
+    }
+
     suspend fun updateMathSettings(
         maxAddend: Int,
         addendCount: Int,
         requiredCount: Int
     ) {
+        val legacy = MathChallengeSettings.fromLegacy(
+            maxAddend = maxAddend,
+            addendCount = addendCount,
+            requiredCount = requiredCount
+        )
         context.dataStore.edit { prefs ->
             prefs[Keys.MATH_MAX_ADDEND] = maxAddend.coerceIn(2, 50)
             prefs[Keys.MATH_ADDEND_COUNT] = addendCount.coerceIn(2, 5)
             prefs[Keys.MATH_REQUIRED_COUNT] = requiredCount.coerceIn(1, 5)
+            prefs[Keys.MATH_SETTINGS_JSON] = json.encodeToString(legacy)
         }
     }
 
@@ -434,6 +495,14 @@ class AppLockRepository(private val context: Context) {
         return runCatching {
             json.decodeFromString<Map<String, TimedAppRule>>(raw)
         }.getOrDefault(emptyMap())
+    }
+
+    private fun decodeMathSettings(raw: String?): MathChallengeSettings? {
+        if (raw.isNullOrBlank()) return null
+
+        return runCatching {
+            json.decodeFromString<MathChallengeSettings>(raw).sanitized()
+        }.getOrNull()
     }
 
     private fun decodeMathProgress(

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
@@ -49,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +66,7 @@ import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.InstalledAppsLoader
 import com.applock.pixel.ui.lock.BiometricPatternLockScreen
 import com.applock.pixel.ui.screens.InstantLockTab
+import com.applock.pixel.ui.screens.MathSettingsScreen
 import com.applock.pixel.ui.screens.OnboardingScreen
 import com.applock.pixel.ui.screens.SettingsTab
 import com.applock.pixel.ui.screens.TimedLockTab
@@ -161,11 +164,26 @@ private fun MainContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showMathSettings by rememberSaveable { mutableStateOf(false) }
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         installedApps = InstalledAppsLoader.loadLaunchableApps(context)
+    }
+
+    if (showMathSettings) {
+        BackHandler { showMathSettings = false }
+        MathSettingsScreen(
+            settings = settings.mathSettings,
+            onUpdate = { updated ->
+                scope.launch {
+                    app.repository.updateMathSettings(updated)
+                }
+            },
+            onBack = { showMathSettings = false }
+        )
+        return
     }
 
     Scaffold(
@@ -247,11 +265,7 @@ private fun MainContent(
 
                 2 -> SettingsTab(
                     settings = settings,
-                    onUpdateMath = { maxAddend, count, required ->
-                        scope.launch {
-                            app.repository.updateMathSettings(maxAddend, count, required)
-                        }
-                    },
+                    onOpenMathSettings = { showMathSettings = true },
                     onUpdateMemory = { columns, rows ->
                         scope.launch {
                             app.repository.updateMemorySettings(columns, rows)

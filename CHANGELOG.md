@@ -1,5 +1,22 @@
 ## Unreleased
 
+### Added
+
+- Dedicated Math Challenge Settings screen (`MathSettingsScreen`) opened from
+  `SettingsTab` with checkbox selection for exercise types (`ADDITION` default,
+  `DOUBLING`, `MISSING_ADDEND`), per-type addend counts (2..5), per-slot number
+  selection (1..20) with presets, configurable `DOUBLING` max number (2..50),
+  and dynamic `MISSING_ADDEND` question mark positions (`MathChallengeSettings`,
+  `MathProblemGenerator`, `AppLockRepository`, `PendingChallenge`,
+  `MathChallengeScreen`, `LockActivity`), with unit and Compose UI tests
+  (`MathChallengeSettingsTest`, `FormatNumberSetTest`, `MathSettingsScreenTest`).
+- Persisted pending timed-lock challenges per package (`PendingChallenge`,
+  `PendingChallengeResolver`, `AppLockRepository`, `LockActivity`,
+  `MathChallengeScreen`) so closing or killing the lock screen or target app
+  does not re-roll the challenge mode or math problem, with unit and
+  instrumentation tests (`PendingChallengeTest`,
+  `PendingChallengeIntegrationTest`).
+
 ### Changed
 
 - Replaced `CHANGELOG.jsonc` with `CHANGELOG.md` using `## Unreleased` and

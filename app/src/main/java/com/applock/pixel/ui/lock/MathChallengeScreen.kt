@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import com.applock.pixel.data.AppLockRepository
+import com.applock.pixel.data.MathChallengeSettings
 import com.applock.pixel.domain.MathProblem
 import com.applock.pixel.domain.MathProblemGenerator
 import kotlinx.coroutines.delay
@@ -79,16 +80,15 @@ private enum class MathFeedback {
 @Composable
 fun MathChallengeScreen(
     appLabel: String,
-    maxAddend: Int,
-    addendCount: Int,
-    requiredCount: Int,
+    mathSettings: MathChallengeSettings,
     repository: AppLockRepository,
     initialProblem: MathProblem? = null,
     initialSolvedCount: Int = 0,
     onProblemChanged: ((MathProblem, Int) -> Unit)? = null,
     onCompleted: () -> Unit
 ) {
-    val safeRequired = requiredCount.coerceIn(1, 5)
+    val safeSettings = mathSettings.sanitized()
+    val safeRequired = safeSettings.requiredCount
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -96,15 +96,14 @@ fun MathChallengeScreen(
         initial = emptyMap()
     )
 
-    var solvedCount by remember {
+    var solvedCount by remember(safeSettings) {
         mutableIntStateOf(initialSolvedCount.coerceIn(0, (safeRequired - 1).coerceAtLeast(0)))
     }
 
-    var problem by remember(maxAddend, addendCount) {
+    var problem by remember(safeSettings) {
         mutableStateOf(
             initialProblem ?: MathProblemGenerator.generateAdaptive(
-                maxAddend = maxAddend,
-                addendCount = addendCount,
+                settings = safeSettings,
                 progress = emptyMap()
             )
         )
@@ -198,8 +197,7 @@ fun MathChallengeScreen(
                     onCompleted()
                 } else {
                     problem = MathProblemGenerator.generateAdaptive(
-                        maxAddend = maxAddend,
-                        addendCount = addendCount,
+                        settings = safeSettings,
                         progress = mathProgress,
                         previousFactKey = problem.progressKey
                     )
@@ -221,8 +219,7 @@ fun MathChallengeScreen(
                     onCompleted()
                 } else {
                     problem = MathProblemGenerator.generateAdaptive(
-                        maxAddend = maxAddend,
-                        addendCount = addendCount,
+                        settings = safeSettings,
                         progress = mathProgress,
                         previousFactKey = problem.progressKey
                     )

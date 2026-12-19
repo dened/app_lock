@@ -116,14 +116,11 @@ class LockActivity : FragmentActivity() {
                             when (effectiveChallengeType) {
                                 ChallengeType.MATH -> {
                                     val savedMath = pendingChallenge?.matchingMathState(
-                                        maxAddend = settings.mathMaxAddend,
-                                        addendCount = settings.mathAddendCount
+                                        settings = settings.mathSettings
                                     )
                                     MathChallengeScreen(
                                         appLabel = appLabel,
-                                        maxAddend = settings.mathMaxAddend,
-                                        addendCount = settings.mathAddendCount,
-                                        requiredCount = settings.mathRequiredCount,
+                                        mathSettings = settings.mathSettings,
                                         repository = app.repository,
                                         initialProblem = savedMath?.first,
                                         initialSolvedCount = savedMath?.second ?: 0,
@@ -133,8 +130,7 @@ class LockActivity : FragmentActivity() {
                                                     packageName = targetPackage,
                                                     problem = problem,
                                                     solvedCount = solvedCount,
-                                                    maxAddend = settings.mathMaxAddend,
-                                                    addendCount = settings.mathAddendCount
+                                                    mathSettings = settings.mathSettings
                                                 )
                                             }
                                         },
