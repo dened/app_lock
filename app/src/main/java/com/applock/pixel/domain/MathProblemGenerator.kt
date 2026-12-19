@@ -2,14 +2,17 @@
 package com.applock.pixel.domain
 
 import com.applock.pixel.data.MathFactProgress
+import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
+@Serializable
 enum class MathProblemType {
     ADDITION,
     DOUBLING,
     MISSING_ADDEND
 }
 
+@Serializable
 data class MathProblem(
     val expressionText: String,
     val correctAnswer: Int,

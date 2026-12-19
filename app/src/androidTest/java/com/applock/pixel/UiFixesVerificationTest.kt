@@ -121,22 +121,61 @@ class UiFixesVerificationTest {
         }
 
         composeRule.onNodeWithText("Найди все пары (Мемо 3×3)").assertIsDisplayed()
-        val hiddenCards = composeRule.onAllNodesWithText("?")
-        assertEquals(9, hiddenCards.fetchSemanticsNodes().size)
+        val hiddenNodes = composeRule.onAllNodesWithText("?").fetchSemanticsNodes()
+        assertEquals(9, hiddenNodes.size)
 
-        // Click cards until the gift emoji is revealed
+        // Record all 9 card centers deterministically so each card is flipped at most once
+        val cardCenters = hiddenNodes
+            .map { it.boundsInRoot.center }
+            .sortedWith(compareBy({ it.y.toInt() }, { it.x.toInt() }))
+
+        fun clickCardAt(targetCenter: androidx.compose.ui.geometry.Offset) {
+            val collection = composeRule.onAllNodesWithText("?")
+            val currentNodes = collection.fetchSemanticsNodes()
+            val matchIndex = currentNodes.indices.minByOrNull { idx ->
+                val c = currentNodes[idx].boundsInRoot.center
+                val dx = c.x - targetCenter.x
+                val dy = c.y - targetCenter.y
+                dx * dx + dy * dy
+            } ?: return
+            collection[matchIndex].performClick()
+        }
+
+        fun waitForGiftOrFlipped(expectedHiddenCount: Int): Boolean {
+            composeRule.waitUntil(timeoutMillis = 2_000L) {
+                composeRule.onAllNodesWithText("🎁").fetchSemanticsNodes().isNotEmpty() ||
+                    composeRule.onAllNodesWithText("?").fetchSemanticsNodes().size <= expectedHiddenCount
+            }
+            return composeRule.onAllNodesWithText("🎁").fetchSemanticsNodes().isNotEmpty()
+        }
+
         var foundGift = false
-        for (i in 0 until 9) {
-            val nodes = composeRule.onAllNodesWithText("?")
-            if (nodes.fetchSemanticsNodes().isEmpty()) break
-            nodes[0].performClick()
-            composeRule.waitForIdle()
-            if (composeRule.onAllNodesWithText("🎁").fetchSemanticsNodes().isNotEmpty()) {
+        for (pairStart in cardCenters.indices step 2) {
+            val beforePairHidden = composeRule.onAllNodesWithText("?").fetchSemanticsNodes().size
+            clickCardAt(cardCenters[pairStart])
+            if (waitForGiftOrFlipped(beforePairHidden - 1)) {
                 foundGift = true
                 break
             }
+
+            if (pairStart + 1 < cardCenters.size) {
+                clickCardAt(cardCenters[pairStart + 1])
+                if (waitForGiftOrFlipped(beforePairHidden - 2)) {
+                    foundGift = true
+                    break
+                }
+                // Wait for either a matched pair (stays at beforePairHidden - 2) or mismatch reset (returns to beforePairHidden)
+                Thread.sleep(900L)
+                composeRule.waitUntil(timeoutMillis = 2_000L) {
+                    val count = composeRule.onAllNodesWithText("?").fetchSemanticsNodes().size
+                    count == beforePairHidden || count == beforePairHidden - 2
+                }
+            }
         }
-        assertTrue("Expected a gift card 🎁 in odd 3x3 grid", foundGift)
+        assertTrue(
+            "Expected a gift card 🎁 in odd 3x3 grid (remaining ?= ${composeRule.onAllNodesWithText("?").fetchSemanticsNodes().size})",
+            foundGift
+        )
         Thread.sleep(450L)
         saveScreenshot("memo_3x3_gift_flipped")
     }

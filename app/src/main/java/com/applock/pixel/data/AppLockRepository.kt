@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.applock.pixel.domain.MathProblem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -90,6 +91,7 @@ class AppLockRepository(private val context: Context) {
 
         val PROTECT_SETTINGS = booleanPreferencesKey("protect_system_settings")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val PENDING_CHALLENGES_JSON = stringPreferencesKey("pending_challenges_json")
     }
 
     val settingsFlow: Flow<AppLockSettings> =
@@ -119,6 +121,87 @@ class AppLockRepository(private val context: Context) {
         context.dataStore.data.map { prefs ->
             decodeMathProgress(prefs[Keys.MATH_PROGRESS_JSON])
         }
+
+    val pendingChallengesFlow: Flow<Map<String, PendingChallenge>> =
+        context.dataStore.data.map { prefs ->
+            decodePendingChallenges(prefs[Keys.PENDING_CHALLENGES_JSON])
+        }
+
+    suspend fun getOrCreatePendingChallengeType(
+        packageName: String,
+        allowedTypes: Set<ChallengeType>
+    ): ChallengeType {
+        var resolved = ChallengeType.MATH
+        context.dataStore.edit { prefs ->
+            val pendingMap = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+
+            val (challengeType, changed) = PendingChallengeResolver.resolveChallengeType(
+                existing = pendingMap[packageName],
+                allowedTypes = allowedTypes
+            )
+            resolved = challengeType
+
+            if (changed) {
+                pendingMap[packageName] = PendingChallenge(
+                    packageName = packageName,
+                    challengeType = challengeType
+                )
+                prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
+            }
+        }
+        return resolved
+    }
+
+    suspend fun savePendingMathState(
+        packageName: String,
+        problem: MathProblem,
+        solvedCount: Int,
+        maxAddend: Int,
+        addendCount: Int
+    ) {
+        if (packageName.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val pendingMap = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+
+            val current = pendingMap[packageName]
+            if (current != null &&
+                current.challengeType == ChallengeType.MATH &&
+                current.mathProblem == problem &&
+                current.mathSolvedCount == solvedCount &&
+                current.mathMaxAddend == maxAddend &&
+                current.mathAddendCount == addendCount
+            ) {
+                return@edit
+            }
+
+            pendingMap[packageName] = PendingChallenge(
+                packageName = packageName,
+                challengeType = ChallengeType.MATH,
+                mathProblem = problem,
+                mathSolvedCount = solvedCount,
+                mathMaxAddend = maxAddend,
+                mathAddendCount = addendCount
+            )
+            prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
+        }
+    }
+
+    suspend fun clearPendingChallenge(packageName: String) {
+        if (packageName.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val pendingMap = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+
+            if (pendingMap.remove(packageName) != null) {
+                prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
+            }
+        }
+    }
 
     /**
      * Сохраняет каждую попытку решения математического примера.
@@ -213,6 +296,9 @@ class AppLockRepository(private val context: Context) {
     suspend fun setLockingEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.LOCKING_ENABLED] = enabled
+            if (!enabled) {
+                prefs.remove(Keys.PENDING_CHALLENGES_JSON)
+            }
         }
     }
 
@@ -234,6 +320,13 @@ class AppLockRepository(private val context: Context) {
                 if (timed.remove(packageName) != null) {
                     prefs[Keys.TIMED_LOCKED_JSON] =
                         json.encodeToString(timed)
+                }
+
+                val pending = decodePendingChallenges(
+                    prefs[Keys.PENDING_CHALLENGES_JSON]
+                ).toMutableMap()
+                if (pending.remove(packageName) != null) {
+                    prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pending)
                 }
             }
         }
@@ -258,6 +351,17 @@ class AppLockRepository(private val context: Context) {
             if (instant.remove(rule.packageName)) {
                 prefs[Keys.INSTANT_LOCKED] = instant
             }
+
+            val pending = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+            val existingPending = pending[rule.packageName]
+            if (existingPending != null &&
+                existingPending.challengeType !in rule.resolvedChallengeTypes()
+            ) {
+                pending.remove(rule.packageName)
+                prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pending)
+            }
         }
     }
 
@@ -270,6 +374,13 @@ class AppLockRepository(private val context: Context) {
             if (timed.remove(packageName) != null) {
                 prefs[Keys.TIMED_LOCKED_JSON] =
                     json.encodeToString(timed)
+            }
+
+            val pending = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+            if (pending.remove(packageName) != null) {
+                prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pending)
             }
         }
     }
@@ -332,6 +443,16 @@ class AppLockRepository(private val context: Context) {
 
         return runCatching {
             json.decodeFromString<Map<String, MathFactProgress>>(raw)
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun decodePendingChallenges(
+        raw: String?
+    ): Map<String, PendingChallenge> {
+        if (raw.isNullOrBlank()) return emptyMap()
+
+        return runCatching {
+            json.decodeFromString<Map<String, PendingChallenge>>(raw)
         }.getOrDefault(emptyMap())
     }
 

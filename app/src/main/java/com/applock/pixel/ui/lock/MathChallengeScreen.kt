@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import com.applock.pixel.data.AppLockRepository
+import com.applock.pixel.domain.MathProblem
 import com.applock.pixel.domain.MathProblemGenerator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,6 +83,9 @@ fun MathChallengeScreen(
     addendCount: Int,
     requiredCount: Int,
     repository: AppLockRepository,
+    initialProblem: MathProblem? = null,
+    initialSolvedCount: Int = 0,
+    onProblemChanged: ((MathProblem, Int) -> Unit)? = null,
     onCompleted: () -> Unit
 ) {
     val safeRequired = requiredCount.coerceIn(1, 5)
@@ -92,16 +96,22 @@ fun MathChallengeScreen(
         initial = emptyMap()
     )
 
-    var solvedCount by remember { mutableIntStateOf(0) }
+    var solvedCount by remember {
+        mutableIntStateOf(initialSolvedCount.coerceIn(0, (safeRequired - 1).coerceAtLeast(0)))
+    }
 
     var problem by remember(maxAddend, addendCount) {
         mutableStateOf(
-            MathProblemGenerator.generateAdaptive(
+            initialProblem ?: MathProblemGenerator.generateAdaptive(
                 maxAddend = maxAddend,
                 addendCount = addendCount,
                 progress = emptyMap()
             )
         )
+    }
+
+    LaunchedEffect(problem) {
+        onProblemChanged?.invoke(problem, solvedCount)
     }
 
     var answerInput by remember { mutableStateOf("") }

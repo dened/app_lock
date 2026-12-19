@@ -5,8 +5,13 @@ import android.provider.Settings
 import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.AppLockRepository
 import com.applock.pixel.service.LockSessionManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 class AppLockApplication : Application() {
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     lateinit var repository: AppLockRepository
         private set
 

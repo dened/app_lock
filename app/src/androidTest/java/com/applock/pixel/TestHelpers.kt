@@ -70,6 +70,7 @@ object TestHelpers {
         app.repository.setBiometricEnabled(false)
         app.repository.setProtectSystemSettings(false)
         app.repository.setOnboardingCompleted(true)
+        app.repository.setLockingEnabled(true)
         app.repository.updateMathSettings(maxAddend = 7, addendCount = 2, requiredCount = 3)
         app.repository.updateMemorySettings(columns = 5, rows = 6)
         app.sessionManager.onScreenOff()
@@ -115,7 +116,8 @@ object TestHelpers {
         val okBtn = device.wait(Until.findObject(By.text("OK")), 3_000L)
             ?: error("OK button not found for expression '$exprText'")
         okBtn.click()
-        device.wait(Until.gone(By.textContains("Правильно")), 6_000L)
+        device.wait(Until.findObject(By.textContains("Правильно")), 2_000L)
+        device.wait(Until.gone(By.textContains("Правильно")), 7_000L)
         device.waitForIdle(1_000L)
         return addends
     }

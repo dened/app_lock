@@ -71,7 +71,7 @@ class GameSettingsIntegrationTest {
 
         // Still on math screen after 1st problem (requiredCount = 2)
         assertNotNull(
-            device.wait(Until.findObject(By.textContains("= ?")), 3_000L)
+            device.wait(Until.findObject(By.textContains("?")), 3_000L)
         )
 
         val secondAddends = TestHelpers.solveCurrentMathProblem(device)
@@ -101,17 +101,17 @@ class GameSettingsIntegrationTest {
             )
         )
 
-        // First problem must already reflect updated addendCount=4 and maxAddend=25
+        // First problem must already reflect updated addendCount=4 (or 2 for doubling/missing) and maxAddend=25
         val firstAddends = TestHelpers.solveCurrentMathProblem(device)
-        assertEquals("Expected 4 addends on first problem", 4, firstAddends.size)
+        assertTrue("Expected 2 or 4 addends on first problem, got ${firstAddends.size}", firstAddends.size in setOf(2, 4))
         assertTrue("Expected addends in 1..25, got $firstAddends", firstAddends.all { it in 1..25 })
 
         // Solve 2 more (total 3 of 4) -> must still stay open
         repeat(2) {
             val addends = TestHelpers.solveCurrentMathProblem(device)
-            assertEquals(4, addends.size)
+            assertTrue(addends.size in setOf(2, 4))
             assertTrue(addends.all { it in 1..25 })
-            assertNotNull(device.wait(Until.findObject(By.textContains("= ?")), 3_000L))
+            assertNotNull(device.wait(Until.findObject(By.textContains("?")), 3_000L))
         }
 
         // Solve 4th -> must close

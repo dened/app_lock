@@ -13,6 +13,7 @@ import com.applock.pixel.AppLockApplication
 import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.data.ChallengeType
+import com.applock.pixel.data.PendingChallenge
 import com.applock.pixel.ui.lock.LockActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var currentSettings = AppLockSettings()
+    private var pendingChallenges: Map<String, PendingChallenge> = emptyMap()
     private lateinit var packageTracker: ForegroundPackageTracker
     private var timerJob: Job? = null
 
@@ -55,6 +57,12 @@ class AppLockAccessibilityService : AccessibilityService() {
             "a11y_service_connected",
             mapOf("has_overlay_permission" to Settings.canDrawOverlays(this))
         )
+
+        serviceScope.launch {
+            app.repository.pendingChallengesFlow.collectLatest { pending ->
+                pendingChallenges = pending
+            }
+        }
 
         serviceScope.launch {
             var previousLockingEnabled: Boolean? = null
@@ -181,10 +189,23 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         val timedRule = settings.timedLockedApps[pkg]
         if (timedRule != null) {
+            val allowedTypes = timedRule.resolvedChallengeTypes()
+            val existingPending = pendingChallenges[pkg]
+            if (existingPending != null && existingPending.challengeType in allowedTypes) {
+                timerJob?.cancel()
+                session.usageTimer.onForegroundAppChanged(null, session.elapsedRealtimeProvider())
+                Log.d(TAG, "Resuming pending challenge for $pkg (${existingPending.challengeType})")
+                launchLockScreen(
+                    targetPackage = pkg,
+                    mode = LockActivity.MODE_CHALLENGE,
+                    challengeType = existingPending.challengeType
+                )
+                return
+            }
             Log.d(TAG, "Starting timed monitor for $pkg (${timedRule.intervalMinutes} min)")
             val now = session.elapsedRealtimeProvider()
             session.usageTimer.onForegroundAppChanged(pkg, now)
-            startTimedMonitor(pkg, timedRule.intervalMinutes, timedRule.resolvedChallengeTypes())
+            startTimedMonitor(pkg, timedRule.intervalMinutes, allowedTypes)
         } else {
             timerJob?.cancel()
             session.usageTimer.onForegroundAppChanged(null, session.elapsedRealtimeProvider())
@@ -229,7 +250,10 @@ class AppLockAccessibilityService : AccessibilityService() {
                                 "accumulated_ms" to totalMs
                             )
                         )
-                        val chosenChallenge = challengeTypes.randomOrNull() ?: ChallengeType.MATH
+                        val chosenChallenge = app.repository.getOrCreatePendingChallengeType(
+                            packageName = pkg,
+                            allowedTypes = challengeTypes
+                        )
                         launchLockScreen(
                             targetPackage = pkg,
                             mode = LockActivity.MODE_CHALLENGE,

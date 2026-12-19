@@ -12,7 +12,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -20,6 +22,7 @@ import androidx.fragment.app.FragmentActivity
 import com.applock.pixel.AppLockApplication
 import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.ChallengeType
+import kotlinx.coroutines.launch
 
 class LockActivity : FragmentActivity() {
 
@@ -93,85 +96,116 @@ class LockActivity : FragmentActivity() {
 
             val settingsState by app.repository.settingsFlow
                 .collectAsState(initial = null)
+            val pendingChallengesState by app.repository.pendingChallengesFlow
+                .collectAsState(initial = null)
 
             val settings = settingsState ?: return@setContent
+            val pendingChallenges = pendingChallengesState ?: return@setContent
+            val pendingChallenge = pendingChallenges[targetPackage]
+            val effectiveChallengeType = pendingChallenge?.challengeType ?: challengeType
+            val scope = rememberCoroutineScope()
 
             BackHandler {
                 goHome()
             }
 
             MaterialTheme {
-                when (lockMode) {
-                    MODE_CHALLENGE -> {
-                        when (challengeType) {
-                            ChallengeType.MATH -> {
-                                MathChallengeScreen(
-                                    appLabel = appLabel,
-                                    maxAddend = settings.mathMaxAddend,
-                                    addendCount = settings.mathAddendCount,
-                                    requiredCount = settings.mathRequiredCount,
-                                    repository = app.repository,
-                                    onCompleted = {
-                                        AppDiagnostics.logEvent(
-                                            "lock_unlocked",
-                                            mapOf(
-                                                "target_pkg" to targetPackage,
-                                                "lock_mode" to lockMode,
-                                                "method" to "math"
+                key(targetPackage, lockMode, effectiveChallengeType) {
+                    when (lockMode) {
+                        MODE_CHALLENGE -> {
+                            when (effectiveChallengeType) {
+                                ChallengeType.MATH -> {
+                                    val savedMath = pendingChallenge?.matchingMathState(
+                                        maxAddend = settings.mathMaxAddend,
+                                        addendCount = settings.mathAddendCount
+                                    )
+                                    MathChallengeScreen(
+                                        appLabel = appLabel,
+                                        maxAddend = settings.mathMaxAddend,
+                                        addendCount = settings.mathAddendCount,
+                                        requiredCount = settings.mathRequiredCount,
+                                        repository = app.repository,
+                                        initialProblem = savedMath?.first,
+                                        initialSolvedCount = savedMath?.second ?: 0,
+                                        onProblemChanged = { problem, solvedCount ->
+                                            app.applicationScope.launch {
+                                                app.repository.savePendingMathState(
+                                                    packageName = targetPackage,
+                                                    problem = problem,
+                                                    solvedCount = solvedCount,
+                                                    maxAddend = settings.mathMaxAddend,
+                                                    addendCount = settings.mathAddendCount
+                                                )
+                                            }
+                                        },
+                                        onCompleted = {
+                                            AppDiagnostics.logEvent(
+                                                "lock_unlocked",
+                                                mapOf(
+                                                    "target_pkg" to targetPackage,
+                                                    "lock_mode" to lockMode,
+                                                    "method" to "math"
+                                                )
                                             )
-                                        )
-                                        app.sessionManager.onChallengeCompleted(targetPackage)
-                                        finish()
-                                    }
-                                )
-                            }
+                                            app.sessionManager.onChallengeCompleted(targetPackage)
+                                            scope.launch {
+                                                app.repository.clearPendingChallenge(targetPackage)
+                                                finish()
+                                            }
+                                        }
+                                    )
+                                }
 
-                            ChallengeType.MEMORY -> {
-                                MemoryChallengeScreen(
-                                    appLabel = appLabel,
-                                    columns = settings.memoryColumns,
-                                    rows = settings.memoryRows,
-                                    onCompleted = {
-                                        AppDiagnostics.logEvent(
-                                            "lock_unlocked",
-                                            mapOf(
-                                                "target_pkg" to targetPackage,
-                                                "lock_mode" to lockMode,
-                                                "method" to "memory"
+                                ChallengeType.MEMORY -> {
+                                    MemoryChallengeScreen(
+                                        appLabel = appLabel,
+                                        columns = settings.memoryColumns,
+                                        rows = settings.memoryRows,
+                                        onCompleted = {
+                                            AppDiagnostics.logEvent(
+                                                "lock_unlocked",
+                                                mapOf(
+                                                    "target_pkg" to targetPackage,
+                                                    "lock_mode" to lockMode,
+                                                    "method" to "memory"
+                                                )
                                             )
-                                        )
 
-                                        app.sessionManager
-                                            .onChallengeCompleted(targetPackage)
+                                            app.sessionManager
+                                                .onChallengeCompleted(targetPackage)
 
-                                        finish()
-                                    }
-                                )
+                                            scope.launch {
+                                                app.repository.clearPendingChallenge(targetPackage)
+                                                finish()
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    else -> {
-                        BiometricPatternLockScreen(
-                            appLabel = appLabel,
-                            expectedPatternHash = settings.patternHash,
-                            biometricEnabled = settings.biometricEnabled,
-                            onUnlocked = {
-                                AppDiagnostics.logEvent(
-                                    "lock_unlocked",
-                                    mapOf(
-                                        "target_pkg" to targetPackage,
-                                        "lock_mode" to lockMode,
-                                        "method" to "biometric_or_pattern"
+                        else -> {
+                            BiometricPatternLockScreen(
+                                appLabel = appLabel,
+                                expectedPatternHash = settings.patternHash,
+                                biometricEnabled = settings.biometricEnabled,
+                                onUnlocked = {
+                                    AppDiagnostics.logEvent(
+                                        "lock_unlocked",
+                                        mapOf(
+                                            "target_pkg" to targetPackage,
+                                            "lock_mode" to lockMode,
+                                            "method" to "biometric_or_pattern"
+                                        )
                                     )
-                                )
 
-                                app.sessionManager
-                                    .markInstantUnlocked(targetPackage)
+                                    app.sessionManager
+                                        .markInstantUnlocked(targetPackage)
 
-                                finish()
-                            }
-                        )
+                                    finish()
+                                }
+                            )
+                        }
                     }
                 }
             }
