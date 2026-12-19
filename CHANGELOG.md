@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 1.1.0 - 2026-12-19
+
 ### Added
 
 - Dedicated Math Challenge Settings screen (`MathSettingsScreen`) opened from
