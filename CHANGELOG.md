@@ -1,5 +1,18 @@
 ## Unreleased
 
+### Added
+
+- Statistics screen (`StatsTab`) with a dedicated bottom navigation tab showing:
+  - completed mini-game session history (`ChallengeSessionRecord` stored in Room
+    `challenge_sessions` table with no cap): start time, game type, target app,
+    duration, and math solved/error counts;
+  - per-math-fact statistics (`MathFactProgressEntity` stored in Room
+    `math_fact_progress` table with no cap): shown count, total solved count,
+    and rolling accuracy over the last 5 attempts with visual indicators and
+    sorting chips.
+- One-time migration of legacy `MATH_PROGRESS_JSON` from DataStore to Room.
+- Unit tests (`MathFactProgressUpdaterTest`, `StatsFormatterTest`).
+
 ## 1.1.0 - 2026-12-19
 
 ### Added

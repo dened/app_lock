@@ -13,7 +13,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
@@ -21,6 +23,7 @@ import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import com.applock.pixel.AppLockApplication
 import com.applock.pixel.analytics.AppDiagnostics
+import com.applock.pixel.data.ChallengeSessionRecord
 import com.applock.pixel.data.ChallengeType
 import kotlinx.coroutines.launch
 
@@ -111,6 +114,11 @@ class LockActivity : FragmentActivity() {
 
             MaterialTheme {
                 key(targetPackage, lockMode, effectiveChallengeType) {
+                    val sessionStartedAt = remember { System.currentTimeMillis() }
+                    val statsAppLabel = if (targetPackage.isBlank()) "Тестовый запуск" else appLabel
+                    var mathSessionSolved by remember { mutableIntStateOf(0) }
+                    var mathSessionErrors by remember { mutableIntStateOf(0) }
+
                     when (lockMode) {
                         MODE_CHALLENGE -> {
                             when (effectiveChallengeType) {
@@ -134,7 +142,12 @@ class LockActivity : FragmentActivity() {
                                                 )
                                             }
                                         },
+                                        onSessionStats = { solved, errors ->
+                                            mathSessionSolved = solved
+                                            mathSessionErrors = errors
+                                        },
                                         onCompleted = {
+                                            val completedAt = System.currentTimeMillis()
                                             AppDiagnostics.logEvent(
                                                 "lock_unlocked",
                                                 mapOf(
@@ -143,6 +156,19 @@ class LockActivity : FragmentActivity() {
                                                     "method" to "math"
                                                 )
                                             )
+                                            app.applicationScope.launch {
+                                                app.repository.recordChallengeSession(
+                                                    ChallengeSessionRecord(
+                                                        packageName = targetPackage,
+                                                        appLabel = statsAppLabel,
+                                                        challengeType = ChallengeType.MATH,
+                                                        startedAt = sessionStartedAt,
+                                                        completedAt = completedAt,
+                                                        mathSolvedCount = mathSessionSolved,
+                                                        mathErrorsCount = mathSessionErrors
+                                                    )
+                                                )
+                                            }
                                             app.sessionManager.onChallengeCompleted(targetPackage)
                                             scope.launch {
                                                 app.repository.clearPendingChallenge(targetPackage)
@@ -158,6 +184,7 @@ class LockActivity : FragmentActivity() {
                                         columns = settings.memoryColumns,
                                         rows = settings.memoryRows,
                                         onCompleted = {
+                                            val completedAt = System.currentTimeMillis()
                                             AppDiagnostics.logEvent(
                                                 "lock_unlocked",
                                                 mapOf(
@@ -166,6 +193,17 @@ class LockActivity : FragmentActivity() {
                                                     "method" to "memory"
                                                 )
                                             )
+                                            app.applicationScope.launch {
+                                                app.repository.recordChallengeSession(
+                                                    ChallengeSessionRecord(
+                                                        packageName = targetPackage,
+                                                        appLabel = statsAppLabel,
+                                                        challengeType = ChallengeType.MEMORY,
+                                                        startedAt = sessionStartedAt,
+                                                        completedAt = completedAt
+                                                    )
+                                                )
+                                            }
 
                                             app.sessionManager
                                                 .onChallengeCompleted(targetPackage)

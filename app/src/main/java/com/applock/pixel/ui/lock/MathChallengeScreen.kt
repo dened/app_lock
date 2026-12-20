@@ -85,6 +85,7 @@ fun MathChallengeScreen(
     initialProblem: MathProblem? = null,
     initialSolvedCount: Int = 0,
     onProblemChanged: ((MathProblem, Int) -> Unit)? = null,
+    onSessionStats: ((solvedCount: Int, errorsCount: Int) -> Unit)? = null,
     onCompleted: () -> Unit
 ) {
     val safeSettings = mathSettings.sanitized()
@@ -109,8 +110,25 @@ fun MathChallengeScreen(
         )
     }
 
+    var skipInitialShownRecord by remember(safeSettings) {
+        mutableStateOf(initialProblem != null)
+    }
+
+    var sessionSolvedCount by remember(safeSettings) {
+        mutableIntStateOf(0)
+    }
+
+    var sessionErrorsCount by remember(safeSettings) {
+        mutableIntStateOf(0)
+    }
+
     LaunchedEffect(problem) {
         onProblemChanged?.invoke(problem, solvedCount)
+        if (skipInitialShownRecord) {
+            skipInitialShownRecord = false
+        } else {
+            repository.recordMathShown(problem.progressKey)
+        }
     }
 
     var answerInput by remember { mutableStateOf("") }
@@ -194,6 +212,7 @@ fun MathChallengeScreen(
                 delay(550)
 
                 if (solvedCount >= safeRequired) {
+                    onSessionStats?.invoke(sessionSolvedCount, sessionErrorsCount)
                     onCompleted()
                 } else {
                     problem = MathProblemGenerator.generateAdaptive(
@@ -216,6 +235,7 @@ fun MathChallengeScreen(
                 delay(2400)
 
                 if (solvedCount >= safeRequired) {
+                    onSessionStats?.invoke(sessionSolvedCount, sessionErrorsCount)
                     onCompleted()
                 } else {
                     problem = MathProblemGenerator.generateAdaptive(
@@ -254,6 +274,7 @@ fun MathChallengeScreen(
         val progressKey = problem.progressKey
 
         if (enteredAnswer == problem.correctAnswer) {
+            sessionSolvedCount++
             scope.launch {
                 repository.recordMathAttempt(
                     factKey = progressKey,
@@ -272,6 +293,7 @@ fun MathChallengeScreen(
         } else {
             firstTry = false
             errorsForCurrentProblem++
+            sessionErrorsCount++
 
             scope.launch {
                 repository.recordMathAttempt(

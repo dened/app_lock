@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Settings
@@ -34,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -69,6 +72,7 @@ import com.applock.pixel.ui.screens.InstantLockTab
 import com.applock.pixel.ui.screens.MathSettingsScreen
 import com.applock.pixel.ui.screens.OnboardingScreen
 import com.applock.pixel.ui.screens.SettingsTab
+import com.applock.pixel.ui.screens.StatsTab
 import com.applock.pixel.ui.screens.TimedLockTab
 import kotlinx.coroutines.launch
 import com.applock.pixel.data.ChallengeType
@@ -166,7 +170,10 @@ private fun MainContent(
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showMathSettings by rememberSaveable { mutableStateOf(false) }
+    var showClearStatsDialog by remember { mutableStateOf(false) }
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
+    val challengeSessions by app.repository.challengeSessionsFlow.collectAsState(initial = emptyList())
+    val mathProgress by app.repository.mathProgressFlow.collectAsState(initial = emptyMap())
 
     LaunchedEffect(Unit) {
         installedApps = InstalledAppsLoader.loadLaunchableApps(context)
@@ -198,9 +205,20 @@ private fun MainContent(
                         when (selectedTab) {
                             0 -> "Мгновенная блокировка"
                             1 -> "Таймер и задания"
+                            2 -> "Статистика"
                             else -> "Настройки"
                         }
                     )
+                },
+                actions = {
+                    if (selectedTab == 2 && (challengeSessions.isNotEmpty() || mathProgress.isNotEmpty())) {
+                        IconButton(onClick = { showClearStatsDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Очистить статистику"
+                            )
+                        }
+                    }
                 }
             )
         },
@@ -221,6 +239,12 @@ private fun MainContent(
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                    label = { Text("Статистика") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                     label = { Text("Настройки") }
                 )
@@ -263,7 +287,17 @@ private fun MainContent(
                     }
                 )
 
-                2 -> SettingsTab(
+                2 -> StatsTab(
+                    sessions = challengeSessions,
+                    mathProgress = mathProgress,
+                    onClearStatistics = {
+                        scope.launch { app.repository.clearStatistics() }
+                    },
+                    showClearDialog = showClearStatsDialog,
+                    onDismissClearDialog = { showClearStatsDialog = false }
+                )
+
+                3 -> SettingsTab(
                     settings = settings,
                     onOpenMathSettings = { showMathSettings = true },
                     onUpdateMemory = { columns, rows ->

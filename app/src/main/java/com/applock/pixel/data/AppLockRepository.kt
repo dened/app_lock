@@ -10,9 +10,16 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.applock.pixel.data.db.AppLockDatabase
+import com.applock.pixel.data.db.ChallengeSessionEntity
+import com.applock.pixel.data.db.MathFactProgressEntity
 import com.applock.pixel.domain.MathProblem
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -75,6 +82,13 @@ class AppLockRepository(private val context: Context) {
         ignoreUnknownKeys = true
     }
 
+    private val database: AppLockDatabase by lazy {
+        AppLockDatabase.getInstance(context)
+    }
+    private val challengeSessionDao by lazy { database.challengeSessionDao() }
+    private val mathFactProgressDao by lazy { database.mathFactProgressDao() }
+    private val migrationMutex = Mutex()
+
     private object Keys {
         val LOCKING_ENABLED = booleanPreferencesKey("locking_enabled")
         val INSTANT_LOCKED = stringSetPreferencesKey("instant_locked_packages")
@@ -87,6 +101,7 @@ class AppLockRepository(private val context: Context) {
         val MATH_REQUIRED_COUNT = intPreferencesKey("math_required_count")
         val MATH_SETTINGS_JSON = stringPreferencesKey("math_settings_json")
         val MATH_PROGRESS_JSON = stringPreferencesKey("math_progress_json")
+        val MATH_PROGRESS_MIGRATED_TO_ROOM = booleanPreferencesKey("math_progress_migrated_to_room")
 
         val MEMORY_COLUMNS = intPreferencesKey("memory_columns")
         val MEMORY_ROWS = intPreferencesKey("memory_rows")
@@ -130,9 +145,17 @@ class AppLockRepository(private val context: Context) {
         }
 
     val mathProgressFlow: Flow<Map<String, MathFactProgress>> =
-        context.dataStore.data.map { prefs ->
-            decodeMathProgress(prefs[Keys.MATH_PROGRESS_JSON])
-        }
+        mathFactProgressDao.observeAll()
+            .onStart { ensureMathProgressMigrated() }
+            .map { entities ->
+                entities.associate { entity -> entity.factKey to entity.toModel() }
+            }
+
+    val challengeSessionsFlow: Flow<List<ChallengeSessionRecord>> =
+        challengeSessionDao.observeAll()
+            .map { entities ->
+                entities.map { it.toRecord() }
+            }
 
     val pendingChallengesFlow: Flow<Map<String, PendingChallenge>> =
         context.dataStore.data.map { prefs ->
@@ -250,27 +273,42 @@ class AppLockRepository(private val context: Context) {
     }
 
     /**
-     * Сохраняет каждую попытку решения математического примера.
-     *
-     * attempts:
-     *   Увеличивается при каждом отправленном ответе.
-     *
-     * errors:
-     *   Увеличивается только при неправильном ответе.
-     *
-     * correctFirstTry:
-     *   Увеличивается только при правильном ответе с первой попытки.
-     *
-     * successStreak:
-     *   Увеличивается только при правильном ответе с первой попытки.
-     *   Любая ошибка или правильный ответ после ошибки сбрасывает серию.
-     *
-     * Повторение:
-     *   Правильный ответ с первой попытки:
-     *   1, 3, 7, 14 дней.
-     *
-     *   Ошибка или правильный ответ после ошибки:
-     *   повтор через 10 минут.
+     * Однократная миграция старого прогресса по примерам из DataStore в Room.
+     */
+    suspend fun ensureMathProgressMigrated() {
+        migrationMutex.withLock {
+            val prefs = context.dataStore.data.first()
+            if (prefs[Keys.MATH_PROGRESS_MIGRATED_TO_ROOM] == true) return
+
+            val legacyRaw = prefs[Keys.MATH_PROGRESS_JSON]
+            val legacyMap = decodeMathProgress(legacyRaw)
+            if (legacyMap.isNotEmpty()) {
+                val entities = legacyMap.map { (factKey, progress) ->
+                    MathFactProgressEntity.fromModel(factKey, progress)
+                }
+                mathFactProgressDao.insertAllIgnore(entities)
+            }
+
+            context.dataStore.edit { editable ->
+                editable[Keys.MATH_PROGRESS_MIGRATED_TO_ROOM] = true
+            }
+        }
+    }
+
+    /**
+     * Увеличивает счётчик показов математического примера.
+     */
+    suspend fun recordMathShown(factKey: String) {
+        if (factKey.isBlank()) return
+        ensureMathProgressMigrated()
+
+        val current = mathFactProgressDao.getByKey(factKey)?.toModel() ?: MathFactProgress()
+        val updated = MathFactProgressUpdater.recordShown(current)
+        mathFactProgressDao.upsert(MathFactProgressEntity.fromModel(factKey, updated))
+    }
+
+    /**
+     * Сохраняет каждую попытку решения математического примера в Room.
      */
     suspend fun recordMathAttempt(
         factKey: String,
@@ -278,64 +316,36 @@ class AppLockRepository(private val context: Context) {
         firstTry: Boolean
     ) {
         if (factKey.isBlank()) return
+        ensureMathProgressMigrated()
 
         val now = System.currentTimeMillis()
+        val current = mathFactProgressDao.getByKey(factKey)?.toModel() ?: MathFactProgress()
+        val updated = MathFactProgressUpdater.recordAttempt(
+            current = current,
+            isCorrect = isCorrect,
+            firstTry = firstTry,
+            now = now
+        )
+        mathFactProgressDao.upsert(MathFactProgressEntity.fromModel(factKey, updated))
+    }
 
+    /**
+     * Сохраняет завершённую сессию миниигры в Room.
+     */
+    suspend fun recordChallengeSession(record: ChallengeSessionRecord) {
+        challengeSessionDao.insert(ChallengeSessionEntity.fromRecord(record))
+    }
+
+    /**
+     * Полностью очищает историю миниигр и статистику по математическим примерам.
+     */
+    suspend fun clearStatistics() {
+        ensureMathProgressMigrated()
+        challengeSessionDao.clearAll()
+        mathFactProgressDao.clearAll()
         context.dataStore.edit { prefs ->
-
-            val progress = decodeMathProgress(
-                prefs[Keys.MATH_PROGRESS_JSON]
-            ).toMutableMap()
-
-            val current = progress[factKey] ?: MathFactProgress()
-
-            val updated = when {
-                // Правильный ответ с первой попытки.
-                isCorrect && firstTry -> {
-                    val newStreak = current.successStreak + 1
-
-                    val reviewDays = when (newStreak) {
-                        1 -> 1L
-                        2 -> 3L
-                        3 -> 7L
-                        else -> 14L
-                    }
-
-                    current.copy(
-                        attempts = current.attempts + 1,
-                        correctFirstTry = current.correctFirstTry + 1,
-                        successStreak = newStreak,
-                        lastSolvedAt = now,
-                        nextReviewAt = now + reviewDays * DAY_IN_MILLIS
-                    )
-                }
-
-                // Правильный ответ, но до этого были ошибки.
-                isCorrect -> {
-                    current.copy(
-                        attempts = current.attempts + 1,
-                        successStreak = 0,
-                        lastSolvedAt = now,
-                        nextReviewAt = now + ERROR_REVIEW_DELAY
-                    )
-                }
-
-                // Неправильный ответ.
-                else -> {
-                    current.copy(
-                        attempts = current.attempts + 1,
-                        errors = current.errors + 1,
-                        successStreak = 0,
-                        nextReviewAt = now + ERROR_REVIEW_DELAY
-                    )
-                }
-            }
-
-            progress[factKey] = updated
-
-            // Сохраняем всю статистику одной атомарной операцией.
-            prefs[Keys.MATH_PROGRESS_JSON] =
-                json.encodeToString(progress)
+            prefs.remove(Keys.MATH_PROGRESS_JSON)
+            prefs[Keys.MATH_PROGRESS_MIGRATED_TO_ROOM] = true
         }
     }
 
@@ -523,10 +533,5 @@ class AppLockRepository(private val context: Context) {
         return runCatching {
             json.decodeFromString<Map<String, PendingChallenge>>(raw)
         }.getOrDefault(emptyMap())
-    }
-
-    companion object {
-        private const val DAY_IN_MILLIS = 24 * 60 * 60 * 1000L
-        private const val ERROR_REVIEW_DELAY = 10 * 60 * 1000L
     }
 }
