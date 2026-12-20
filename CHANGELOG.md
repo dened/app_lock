@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 1.2.0 - 2026-12-20
+
 ### Added
 
 - Statistics screen (`StatsTab`) with a dedicated bottom navigation tab showing:
