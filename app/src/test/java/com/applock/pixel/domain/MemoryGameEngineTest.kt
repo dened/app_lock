@@ -129,4 +129,23 @@ class MemoryGameEngineTest {
         assertEquals(4, state.matchedPairs)
         assertTrue(state.isCompleted)
     }
+
+    @Test
+    fun `max 8x8 grid creates 64 cards with 32 unique emoji pairs`() {
+        val state = MemoryGameEngine.createNewGame(
+            columns = MemoryGameState.MAX_COLUMNS,
+            rows = MemoryGameState.MAX_ROWS,
+            random = Random(9)
+        )
+        assertEquals(8, state.columns)
+        assertEquals(8, state.rows)
+        assertEquals(64, state.cards.size)
+        assertEquals(32, state.totalPairs)
+        assertFalse(state.hasGift)
+        assertTrue(state.cards.none { it.emoji == MemoryGameState.GIFT_EMOJI })
+
+        val grouped = state.cards.groupBy { it.emoji }
+        assertEquals(32, grouped.size)
+        assertTrue(grouped.values.all { it.size == 2 })
+    }
 }

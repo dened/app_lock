@@ -56,7 +56,7 @@ class AdaptiveLayoutTest {
         )
 
         for ((availableWidth, availableHeight) in areas) {
-            for (columns in 2..6) {
+            for (columns in 2..8) {
                 for (rows in 2..8) {
                     val board = calculateMemoryBoardLayout(
                         availableWidthDp = availableWidth,

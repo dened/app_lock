@@ -31,7 +31,7 @@ data class MemoryGameState(
 
     companion object {
         const val MIN_COLUMNS = 2
-        const val MAX_COLUMNS = 6
+        const val MAX_COLUMNS = 8
         const val MIN_ROWS = 2
         const val MAX_ROWS = 8
         const val DEFAULT_COLUMNS = 5
@@ -48,7 +48,9 @@ object MemoryGameEngine {
         "🍎", "🍕", "🚀", "⭐", "🎈",
         "🐙", "🦋", "🍓", "⚽", "🚗",
         "🌈", "🎸", "🌻", "🐳", "🍩",
-        "🦖", "🎯", "👑", "🍀", "💎"
+        "🦖", "🎯", "👑", "🍀", "💎",
+        "🐬", "🐧", "🍉", "🍦", "🎨",
+        "🚁", "🌙", "🔥", "🧩", "🐨"
     )
 
     fun createNewGame(random: Random): MemoryGameState =

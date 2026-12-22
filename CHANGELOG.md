@@ -11,6 +11,7 @@
 - Biometric prompts and settings use neutral «Биометрия» wording; both strong and weak device biometrics remain allowed for face-capable tablets.
 - Onboarding copy no longer names a specific phone model.
 - Settings refresh the accessibility-service status when returning to the screen.
+- Increased the maximum memory game column count from 6 to 8 (up to 8x8 boards) in engine, repository and settings, and expanded the emoji pool from 30 to 40 unique emojis.
 
 ### Fixed
 

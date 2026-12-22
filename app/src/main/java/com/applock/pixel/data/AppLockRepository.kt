@@ -138,7 +138,7 @@ class AppLockRepository(private val context: Context) {
                 mathAddendCount = legacyAddendCount,
                 mathRequiredCount = mathSettings.requiredCount,
                 mathSettings = mathSettings,
-                memoryColumns = (prefs[Keys.MEMORY_COLUMNS] ?: 5).coerceIn(2, 6),
+                memoryColumns = (prefs[Keys.MEMORY_COLUMNS] ?: 5).coerceIn(2, 8),
                 memoryRows = (prefs[Keys.MEMORY_ROWS] ?: 6).coerceIn(2, 8),
                 protectSystemSettings = prefs[Keys.PROTECT_SETTINGS] ?: true,
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
@@ -562,7 +562,7 @@ class AppLockRepository(private val context: Context) {
 
     suspend fun updateMemorySettings(columns: Int, rows: Int) {
         context.dataStore.edit { prefs ->
-            prefs[Keys.MEMORY_COLUMNS] = columns.coerceIn(2, 6)
+            prefs[Keys.MEMORY_COLUMNS] = columns.coerceIn(2, 8)
             prefs[Keys.MEMORY_ROWS] = rows.coerceIn(2, 8)
         }
     }

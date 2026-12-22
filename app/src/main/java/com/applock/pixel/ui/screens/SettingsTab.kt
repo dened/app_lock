@@ -170,12 +170,12 @@ fun SettingsTab(
                     value = settings.memoryColumns.toFloat(),
                     onValueChange = {
                         onUpdateMemory(
-                            it.roundToInt().coerceIn(2, 6),
+                            it.roundToInt().coerceIn(2, 8),
                             settings.memoryRows
                         )
                     },
-                    valueRange = 2f..6f,
-                    steps = 3
+                    valueRange = 2f..8f,
+                    steps = 5
                 )
 
                 Text("Строки: ${settings.memoryRows}")
