@@ -37,17 +37,30 @@ import com.applock.pixel.ui.InstalledAppsLoader
 @Composable
 fun InstantLockTab(
     apps: List<InstalledAppInfo>,
-    lockedPackages: Set<String>,
+    unlockedPackages: Set<String>,
+    timedPackages: Set<String>,
+    protectSystemSettings: Boolean = true,
     onToggleLock: (String, Boolean) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val filtered = remember(apps, query, lockedPackages) {
-        InstalledAppsLoader.filterAndSortApps(apps, query, lockedPackages)
+    val selectedPackages = remember(apps, unlockedPackages, timedPackages, protectSystemSettings) {
+        apps.filter { app ->
+            when {
+                app.packageName == "com.android.settings" -> protectSystemSettings
+                app.packageName in timedPackages -> false
+                else -> app.packageName !in unlockedPackages
+            }
+        }
+            .map { it.packageName }
+            .toSet()
+    }
+    val filtered = remember(apps, query, selectedPackages) {
+        InstalledAppsLoader.filterAndSortApps(apps, query, selectedPackages)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            text = "Блокируются сразу при запуске по биометрии или графическому ключу.",
+            text = "По умолчанию все приложения блокируются сразу. Выключите переключатель для исключений или настройте таймер.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -66,7 +79,12 @@ fun InstantLockTab(
 
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(filtered, key = { it.packageName }) { app ->
-                val isLocked = app.packageName in lockedPackages
+                val isTimed = app.packageName in timedPackages
+                val isLocked = when {
+                    app.packageName == "com.android.settings" -> protectSystemSettings
+                    isTimed -> false
+                    else -> app.packageName !in unlockedPackages
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -88,9 +106,13 @@ fun InstantLockTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = app.packageName,
+                                text = if (isTimed) "По таймеру" else app.packageName,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isTimed) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

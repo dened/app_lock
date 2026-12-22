@@ -148,4 +148,66 @@ class MemoryGameEngineTest {
         assertEquals(32, grouped.size)
         assertTrue(grouped.values.all { it.size == 2 })
     }
+
+    @Test
+    fun `flipsCount increments on valid non-gift flips and ignores repeats and gift card`() {
+        var state = MemoryGameEngine.createNewGame(columns = 3, rows = 3, random = Random(10))
+        assertEquals(0, state.flipsCount)
+        assertEquals(8, state.idealFlips)
+
+        val giftIndex = state.cards.indexOfFirst { it.isGift }
+        val firstNonGift = state.cards.indexOfFirst { !it.isGift }
+        val matchingIndex = state.cards.indexOfFirst {
+            it.emoji == state.cards[firstNonGift].emoji && it.id != state.cards[firstNonGift].id
+        }
+        val mismatchedIndex = state.cards.indexOfFirst {
+            !it.isGift && it.emoji != state.cards[firstNonGift].emoji
+        }
+
+        // Gift click does not increment flipsCount
+        state = MemoryGameEngine.onCardClicked(state, giftIndex)
+        assertEquals(0, state.flipsCount)
+
+        // First regular click increments flipsCount
+        state = MemoryGameEngine.onCardClicked(state, firstNonGift)
+        assertEquals(1, state.flipsCount)
+
+        // Re-clicking already open card does not increment flipsCount
+        state = MemoryGameEngine.onCardClicked(state, firstNonGift)
+        assertEquals(1, state.flipsCount)
+
+        // Mismatch increments flipsCount to 2
+        state = MemoryGameEngine.onCardClicked(state, mismatchedIndex)
+        assertEquals(2, state.flipsCount)
+        assertTrue(state.isWaitingForMismatchReset)
+
+        // Clicking while waiting for mismatch reset does not increment flipsCount
+        state = MemoryGameEngine.onCardClicked(state, matchingIndex)
+        assertEquals(2, state.flipsCount)
+
+        // Resetting mismatch keeps flipsCount
+        state = MemoryGameEngine.hideMismatchedCards(state)
+        assertEquals(2, state.flipsCount)
+
+        // Matching pair increments flipsCount by 2
+        state = MemoryGameEngine.onCardClicked(state, firstNonGift)
+        state = MemoryGameEngine.onCardClicked(state, matchingIndex)
+        assertEquals(4, state.flipsCount)
+        assertEquals(1, state.matchedPairs)
+    }
+
+    @Test
+    fun `perfect play finishes with flipsCount equal to idealFlips`() {
+        var state = MemoryGameEngine.createNewGame(columns = 4, rows = 4, random = Random(11))
+        assertEquals(16, state.idealFlips)
+
+        val pairs = state.cards.indices.groupBy { state.cards[it].emoji }.values
+        for (pair in pairs) {
+            state = MemoryGameEngine.onCardClicked(state, pair[0])
+            state = MemoryGameEngine.onCardClicked(state, pair[1])
+        }
+
+        assertTrue(state.isCompleted)
+        assertEquals(state.idealFlips, state.flipsCount)
+    }
 }

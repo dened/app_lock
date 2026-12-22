@@ -73,12 +73,15 @@ class AppLockAccessibilityService : AccessibilityService() {
                 currentSettings = settings
 
                 AppDiagnostics.setKey("locking_enabled", settings.lockingEnabled)
-                AppDiagnostics.setKey("instant_locked_count", settings.instantLockedPackages.size)
+                AppDiagnostics.setKey("instant_unlocked_count", settings.instantUnlockedPackages.size)
                 AppDiagnostics.setKey("timed_locked_count", settings.timedLockedApps.size)
                 AppDiagnostics.setKey("has_pattern", settings.patternHash != null)
                 AppDiagnostics.setKey(
                     "bard_instant_locked",
-                    ForegroundPackageTracker.BARD_PACKAGE in settings.instantLockedPackages
+                    settings.isInstantLocked(
+                        packageName = ForegroundPackageTracker.BARD_PACKAGE,
+                        selfPackageName = packageName
+                    )
                 )
                 AppDiagnostics.setKey(
                     "bard_timed_locked",
@@ -168,8 +171,10 @@ class AppLockAccessibilityService : AccessibilityService() {
             return
         }
 
-        val isInstantLocked = pkg in settings.instantLockedPackages ||
-            (settings.protectSystemSettings && pkg == "com.android.settings")
+        val isInstantLocked = settings.isInstantLocked(
+            packageName = pkg,
+            selfPackageName = packageName
+        )
 
         if (isInstantLocked && settings.patternHash != null) {
             timerJob?.cancel()
@@ -318,7 +323,10 @@ class AppLockAccessibilityService : AccessibilityService() {
                     "resolved_pkg" to resolvedPkg,
                     "resolution" to resolutionName,
                     "bard_locked" to (
-                        ForegroundPackageTracker.BARD_PACKAGE in currentSettings.instantLockedPackages ||
+                        currentSettings.isInstantLocked(
+                            packageName = ForegroundPackageTracker.BARD_PACKAGE,
+                            selfPackageName = packageName
+                        ) ||
                             ForegroundPackageTracker.BARD_PACKAGE in currentSettings.timedLockedApps
                         )
                 )

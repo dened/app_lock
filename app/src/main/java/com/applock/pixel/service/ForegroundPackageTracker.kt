@@ -73,7 +73,7 @@ class ForegroundPackageTracker(
         if (!settings.lockingEnabled || rawPkg != GOOGLE_QUICK_SEARCH_PACKAGE) {
             return rawPkg
         }
-        val isBardLocked = BARD_PACKAGE in settings.instantLockedPackages ||
+        val isBardLocked = settings.isInstantLocked(BARD_PACKAGE, selfPackageName) ||
             BARD_PACKAGE in settings.timedLockedApps
         if (!isBardLocked) {
             return rawPkg

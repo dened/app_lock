@@ -68,6 +68,7 @@ fun MemoryChallengeScreen(
     rows: Int = MemoryGameState.DEFAULT_ROWS,
     initialGameState: MemoryGameState? = null,
     onGameStateChanged: ((MemoryGameState) -> Unit)? = null,
+    onSessionStats: ((flipsCount: Int, idealFlips: Int) -> Unit)? = null,
     onCompleted: () -> Unit
 ) {
     val safeColumns = columns.coerceIn(MemoryGameState.MIN_COLUMNS, MemoryGameState.MAX_COLUMNS)
@@ -96,6 +97,7 @@ fun MemoryChallengeScreen(
     LaunchedEffect(gameState.isCompleted) {
         if (gameState.isCompleted) {
             delay(350L)
+            onSessionStats?.invoke(gameState.flipsCount, gameState.idealFlips)
             onCompleted()
         }
     }

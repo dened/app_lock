@@ -21,10 +21,14 @@ data class MemoryGameState(
     val secondSelectedIndex: Int? = null,
     val matchedPairs: Int = 0,
     val totalPairs: Int = (columns * rows) / 2,
-    val hasGift: Boolean = (columns * rows) % 2 != 0
+    val hasGift: Boolean = (columns * rows) % 2 != 0,
+    val flipsCount: Int = 0
 ) {
     val isCompleted: Boolean
         get() = matchedPairs >= totalPairs
+
+    val idealFlips: Int
+        get() = totalPairs * 2
 
     val isWaitingForMismatchReset: Boolean
         get() = firstSelectedIndex != null && secondSelectedIndex != null
@@ -108,10 +112,12 @@ object MemoryGameEngine {
         }
 
         updatedCards[index] = clicked.copy(isFaceUp = true)
+        val nextFlips = state.flipsCount + 1
 
         val firstIdx = state.firstSelectedIndex ?: return state.copy(
             cards = updatedCards,
-            firstSelectedIndex = index
+            firstSelectedIndex = index,
+            flipsCount = nextFlips
         )
 
         val firstCard = updatedCards[firstIdx]
@@ -122,12 +128,14 @@ object MemoryGameEngine {
                 cards = updatedCards,
                 firstSelectedIndex = null,
                 secondSelectedIndex = null,
-                matchedPairs = state.matchedPairs + 1
+                matchedPairs = state.matchedPairs + 1,
+                flipsCount = nextFlips
             )
         } else {
             state.copy(
                 cards = updatedCards,
-                secondSelectedIndex = index
+                secondSelectedIndex = index,
+                flipsCount = nextFlips
             )
         }
     }

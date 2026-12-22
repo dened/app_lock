@@ -51,7 +51,7 @@ data class TimedAppRule(
 
 data class AppLockSettings(
     val lockingEnabled: Boolean = true,
-    val instantLockedPackages: Set<String> = emptySet(),
+    val instantUnlockedPackages: Set<String> = emptySet(),
     val timedLockedApps: Map<String, TimedAppRule> = emptyMap(),
     val patternHash: String? = null,
     val biometricEnabled: Boolean = true,
@@ -63,7 +63,17 @@ data class AppLockSettings(
     val memoryRows: Int = 6,
     val protectSystemSettings: Boolean = true,
     val onboardingCompleted: Boolean = false
-)
+) {
+    fun isInstantLocked(
+        packageName: String,
+        selfPackageName: String? = null
+    ): Boolean {
+        if (packageName == selfPackageName) return false
+        if (packageName == "com.android.settings") return protectSystemSettings
+        if (packageName in timedLockedApps) return false
+        return packageName !in instantUnlockedPackages
+    }
+}
 
 object PatternHasher {
     fun hash(pattern: List<Int>): String {
@@ -92,7 +102,7 @@ class AppLockRepository(private val context: Context) {
 
     private object Keys {
         val LOCKING_ENABLED = booleanPreferencesKey("locking_enabled")
-        val INSTANT_LOCKED = stringSetPreferencesKey("instant_locked_packages")
+        val INSTANT_UNLOCKED = stringSetPreferencesKey("instant_unlocked_packages")
         val TIMED_LOCKED_JSON = stringPreferencesKey("timed_locked_json")
         val PATTERN_HASH = stringPreferencesKey("pattern_hash")
         val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
@@ -130,7 +140,7 @@ class AppLockRepository(private val context: Context) {
 
             AppLockSettings(
                 lockingEnabled = prefs[Keys.LOCKING_ENABLED] ?: false,
-                instantLockedPackages = prefs[Keys.INSTANT_LOCKED] ?: emptySet(),
+                instantUnlockedPackages = prefs[Keys.INSTANT_UNLOCKED] ?: emptySet(),
                 timedLockedApps = timedMap,
                 patternHash = prefs[Keys.PATTERN_HASH],
                 biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: true,
@@ -300,7 +310,8 @@ class AppLockRepository(private val context: Context) {
         packageName: String,
         startedAt: Long,
         solvedCount: Int,
-        errorsCount: Int
+        errorsCount: Int,
+        problems: List<MathSessionProblemRecord> = emptyList()
     ) {
         if (packageName.isBlank() || startedAt <= 0L) return
         context.dataStore.edit { prefs ->
@@ -313,7 +324,8 @@ class AppLockRepository(private val context: Context) {
             val updated = current.copy(
                 sessionStartedAt = current.sessionStartedAt ?: startedAt,
                 mathSessionSolvedCount = solvedCount.coerceAtLeast(0),
-                mathSessionErrorsCount = errorsCount.coerceAtLeast(0)
+                mathSessionErrorsCount = errorsCount.coerceAtLeast(0),
+                mathSessionProblems = problems
             )
             if (updated == current) return@edit
             pendingMap[packageName] = updated
@@ -440,13 +452,17 @@ class AppLockRepository(private val context: Context) {
 
     suspend fun toggleInstantLock(packageName: String, enabled: Boolean) {
         context.dataStore.edit { prefs ->
-            val current = prefs[Keys.INSTANT_LOCKED]?.toMutableSet()
+            if (packageName == "com.android.settings") {
+                prefs[Keys.PROTECT_SETTINGS] = enabled
+            }
+
+            val unlocked = prefs[Keys.INSTANT_UNLOCKED]?.toMutableSet()
                 ?: mutableSetOf()
 
-            if (enabled) current.add(packageName)
-            else current.remove(packageName)
+            if (enabled) unlocked.remove(packageName)
+            else if (packageName != "com.android.settings") unlocked.add(packageName)
 
-            prefs[Keys.INSTANT_LOCKED] = current
+            prefs[Keys.INSTANT_UNLOCKED] = unlocked
 
             if (enabled) {
                 val timed = decodeTimedMap(
@@ -480,13 +496,6 @@ class AppLockRepository(private val context: Context) {
 
             prefs[Keys.TIMED_LOCKED_JSON] =
                 json.encodeToString(timed)
-
-            val instant = prefs[Keys.INSTANT_LOCKED]?.toMutableSet()
-                ?: mutableSetOf()
-
-            if (instant.remove(rule.packageName)) {
-                prefs[Keys.INSTANT_LOCKED] = instant
-            }
 
             val pending = decodePendingChallenges(
                 prefs[Keys.PENDING_CHALLENGES_JSON]

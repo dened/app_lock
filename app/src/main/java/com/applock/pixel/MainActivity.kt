@@ -274,7 +274,9 @@ private fun MainContent(
                             when (selectedTab) {
                                 MainTab.INSTANT.ordinal -> InstantLockTab(
                                     apps = installedApps,
-                                    lockedPackages = settings.instantLockedPackages,
+                                    unlockedPackages = settings.instantUnlockedPackages,
+                                    timedPackages = settings.timedLockedApps.keys,
+                                    protectSystemSettings = settings.protectSystemSettings,
                                     onToggleLock = { pkg, enabled ->
                                         scope.launch {
                                             app.repository.toggleInstantLock(pkg, enabled)
@@ -406,12 +408,12 @@ private fun MasterLockSwitchBanner(
     onToggle: (Boolean) -> Unit
 ) {
     val enabled = settings.lockingEnabled
-    val instantCount = settings.instantLockedPackages.size
+    val excludedCount = (settings.instantUnlockedPackages - settings.timedLockedApps.keys - "com.android.settings").size
     val timedCount = settings.timedLockedApps.size
-    val summary = if (instantCount == 0 && timedCount == 0 && !settings.protectSystemSettings) {
-        "Выберите приложения для блокировки"
+    val summary = if (excludedCount == 0) {
+        "Сразу: все • По таймеру: $timedCount"
     } else {
-        "Сразу: $instantCount • По таймеру: $timedCount"
+        "Сразу: все (кроме $excludedCount) • По таймеру: $timedCount"
     }
 
     Card(

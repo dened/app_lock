@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -70,12 +71,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import com.applock.pixel.data.AppLockRepository
 import com.applock.pixel.data.MathChallengeSettings
+import com.applock.pixel.data.MathSessionProblemRecord
 import com.applock.pixel.domain.MathProblem
 import com.applock.pixel.domain.MathProblemGenerator
 import com.applock.pixel.domain.MathProblemType
 import com.applock.pixel.ui.adaptive.adaptiveWindowLayout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -108,6 +113,15 @@ private val MathProblemSaver = listSaver<MathProblem, Any>(
     }
 )
 
+private val MathSessionProblemsSaver = Saver<List<MathSessionProblemRecord>, String>(
+    save = { problems -> Json.encodeToString(problems) },
+    restore = { encoded ->
+        runCatching {
+            Json.decodeFromString<List<MathSessionProblemRecord>>(encoded)
+        }.getOrDefault(emptyList())
+    }
+)
+
 @Composable
 fun MathChallengeScreen(
     appLabel: String,
@@ -117,9 +131,11 @@ fun MathChallengeScreen(
     initialSolvedCount: Int = 0,
     initialSessionSolvedCount: Int = 0,
     initialSessionErrorsCount: Int = 0,
+    initialSessionProblems: List<MathSessionProblemRecord> = emptyList(),
     onProblemChanged: ((MathProblem, Int) -> Unit)? = null,
     onSessionProgressChanged: ((solvedCount: Int, errorsCount: Int) -> Unit)? = null,
-    onSessionStats: ((solvedCount: Int, errorsCount: Int) -> Unit)? = null,
+    onSessionProblemsChanged: ((List<MathSessionProblemRecord>) -> Unit)? = null,
+    onSessionStats: ((solvedCount: Int, errorsCount: Int, problems: List<MathSessionProblemRecord>) -> Unit)? = null,
     onCompleted: () -> Unit
 ) {
     val safeSettings = mathSettings.sanitized()
@@ -158,8 +174,16 @@ fun MathChallengeScreen(
         mutableIntStateOf(initialSessionErrorsCount.coerceAtLeast(0))
     }
 
+    var sessionProblems by rememberSaveable(safeSettings, stateSaver = MathSessionProblemsSaver) {
+        mutableStateOf(initialSessionProblems)
+    }
+
     LaunchedEffect(sessionSolvedCount, sessionErrorsCount) {
         onSessionProgressChanged?.invoke(sessionSolvedCount, sessionErrorsCount)
+    }
+
+    LaunchedEffect(sessionProblems) {
+        onSessionProblemsChanged?.invoke(sessionProblems)
     }
 
     LaunchedEffect(problem, solvedCount) {
@@ -254,7 +278,7 @@ fun MathChallengeScreen(
                 delay(550)
 
                 if (solvedCount >= safeRequired) {
-                    onSessionStats?.invoke(sessionSolvedCount, sessionErrorsCount)
+                    onSessionStats?.invoke(sessionSolvedCount, sessionErrorsCount, sessionProblems)
                     onCompleted()
                 } else {
                     problem = MathProblemGenerator.generateAdaptive(
@@ -278,7 +302,7 @@ fun MathChallengeScreen(
                 delay(2400)
 
                 if (solvedCount >= safeRequired) {
-                    onSessionStats?.invoke(sessionSolvedCount, sessionErrorsCount)
+                    onSessionStats?.invoke(sessionSolvedCount, sessionErrorsCount, sessionProblems)
                     onCompleted()
                 } else {
                     problem = MathProblemGenerator.generateAdaptive(
@@ -319,6 +343,12 @@ fun MathChallengeScreen(
 
         if (enteredAnswer == problem.correctAnswer) {
             sessionSolvedCount++
+            sessionProblems = sessionProblems + MathSessionProblemRecord(
+                expressionText = problem.expressionText,
+                correctAnswer = problem.correctAnswer,
+                solvedFirstTry = firstTry,
+                errorsCount = errorsForCurrentProblem
+            )
             scope.launch {
                 repository.recordMathAttempt(
                     factKey = progressKey,

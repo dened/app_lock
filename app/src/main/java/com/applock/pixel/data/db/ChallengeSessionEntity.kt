@@ -5,6 +5,10 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.applock.pixel.data.ChallengeSessionRecord
 import com.applock.pixel.data.ChallengeType
+import com.applock.pixel.data.MathSessionProblemRecord
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 @Entity(
     tableName = "challenge_sessions",
@@ -18,11 +22,22 @@ data class ChallengeSessionEntity(
     val startedAt: Long,
     val completedAt: Long,
     val mathSolvedCount: Int? = null,
-    val mathErrorsCount: Int? = null
+    val mathErrorsCount: Int? = null,
+    val memoryFlipsCount: Int? = null,
+    val memoryIdealFlips: Int? = null,
+    val mathProblemsJson: String? = null
 ) {
     fun toRecord(): ChallengeSessionRecord {
         val type = runCatching { ChallengeType.valueOf(challengeType) }
             .getOrDefault(ChallengeType.MATH)
+        val mathProblems = mathProblemsJson
+            ?.takeIf { it.isNotBlank() }
+            ?.let { raw ->
+                runCatching {
+                    json.decodeFromString<List<MathSessionProblemRecord>>(raw)
+                }.getOrDefault(emptyList())
+            }
+            ?: emptyList()
         return ChallengeSessionRecord(
             id = id,
             packageName = packageName,
@@ -31,11 +46,16 @@ data class ChallengeSessionEntity(
             startedAt = startedAt,
             completedAt = completedAt,
             mathSolvedCount = mathSolvedCount,
-            mathErrorsCount = mathErrorsCount
+            mathErrorsCount = mathErrorsCount,
+            memoryFlipsCount = memoryFlipsCount,
+            memoryIdealFlips = memoryIdealFlips,
+            mathProblems = mathProblems
         )
     }
 
     companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
         fun fromRecord(record: ChallengeSessionRecord): ChallengeSessionEntity =
             ChallengeSessionEntity(
                 id = record.id,
@@ -45,7 +65,14 @@ data class ChallengeSessionEntity(
                 startedAt = record.startedAt,
                 completedAt = record.completedAt,
                 mathSolvedCount = record.mathSolvedCount,
-                mathErrorsCount = record.mathErrorsCount
+                mathErrorsCount = record.mathErrorsCount,
+                memoryFlipsCount = record.memoryFlipsCount,
+                memoryIdealFlips = record.memoryIdealFlips,
+                mathProblemsJson = if (record.mathProblems.isNotEmpty()) {
+                    json.encodeToString(record.mathProblems)
+                } else {
+                    null
+                }
             )
     }
 }

@@ -150,7 +150,11 @@ class ForegroundPackageTrackerTest {
         // Not locked -> stays googlequicksearchbox
         assertEquals(
             ForegroundPackageTracker.Resolution.App(GOOGLE_QUICK_SEARCH_PACKAGE, changed = true),
-            tracker.onWindowStateChanged(GOOGLE_QUICK_SEARCH_PACKAGE, voiceClass, AppLockSettings())
+            tracker.onWindowStateChanged(
+                GOOGLE_QUICK_SEARCH_PACKAGE,
+                voiceClass,
+                AppLockSettings(instantUnlockedPackages = setOf(BARD_PACKAGE))
+            )
         )
 
         // Locked -> maps to bard

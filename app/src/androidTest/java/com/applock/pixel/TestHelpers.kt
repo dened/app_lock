@@ -60,8 +60,8 @@ object TestHelpers {
 
     fun resetAppState(app: AppLockApplication) = runBlocking {
         val current = app.repository.settingsFlow.first()
-        current.instantLockedPackages.forEach { pkg ->
-            app.repository.toggleInstantLock(pkg, false)
+        current.instantUnlockedPackages.forEach { pkg ->
+            app.repository.toggleInstantLock(pkg, true)
         }
         current.timedLockedApps.keys.forEach { pkg ->
             app.repository.removeTimedRule(pkg)

@@ -1,7 +1,14 @@
 ## Unreleased
 
+### Behaviour changes
+
+- Мгновенная блокировка («Сразу») теперь работает по модели списка исключений (`instantUnlockedPackages`): по умолчанию все приложения, включая новые установленные, блокируются сразу, кроме явно разрешённых родителем и приложений с правилом таймера.
+
 ### Added
 
+- Статистика Мемо: сохранение и отображение количества переворотов карточек и идеального числа переворотов (`totalPairs * 2`, без учёта бонусной карточки-подарка) в карточке сессии истории.
+- Статистика Математики: сохранение решённых примеров сессии (в том числе в `PendingChallenge`) и отображение их под сворачиваемым спойлером «Примеры (N)» в карточке сессии истории с отметкой ошибок.
+- Миграция базы данных Room v1 → v2 (`MIGRATION_1_2`) для новых полей `memoryFlipsCount`, `memoryIdealFlips`, `mathProblemsJson`.
 - Full-screen tablet layouts for portrait and landscape windows: adaptive navigation rail on medium/expanded windows, centered content width limits, two-pane math challenge on wide windows, and a height/width-aware memory board that always fits without scrolling.
 - Session snapshots in `PendingChallenge`: in-progress memory board, session start time, and math session solved/error counters survive rotation, resizing and lock-screen relaunch.
 - Unit tests for adaptive layout/board sizing and pending-challenge session snapshots.

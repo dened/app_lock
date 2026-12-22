@@ -195,7 +195,8 @@ class PendingChallengeTest {
             firstSelectedIndex = 0,
             matchedPairs = 1,
             totalPairs = 2,
-            hasGift = true
+            hasGift = true,
+            flipsCount = 5
         )
         val pending = PendingChallenge(
             packageName = "com.google.android.apps.bard",
@@ -209,6 +210,7 @@ class PendingChallengeTest {
 
         assertEquals(pending, decoded)
         assertEquals(game, decoded.matchingMemoryState(columns = 2, rows = 2))
+        assertEquals(5, decoded.memoryGame?.flipsCount)
     }
 
     @Test
@@ -233,12 +235,26 @@ class PendingChallengeTest {
     }
 
     @Test
-    fun `roundtrips math session counters together with pending problem`() {
+    fun `roundtrips math session counters and problems together with pending problem`() {
         val problem = MathProblem(
             expressionText = "3 + 4 = ?",
             correctAnswer = 7,
             type = MathProblemType.ADDITION,
             factKey = "3+4"
+        )
+        val solvedProblems = listOf(
+            MathSessionProblemRecord(
+                expressionText = "2 + 2 = ?",
+                correctAnswer = 4,
+                solvedFirstTry = true,
+                errorsCount = 0
+            ),
+            MathSessionProblemRecord(
+                expressionText = "5 + ? = 8",
+                correctAnswer = 3,
+                solvedFirstTry = false,
+                errorsCount = 2
+            )
         )
         val pending = PendingChallenge(
             packageName = "example",
@@ -248,12 +264,15 @@ class PendingChallengeTest {
             mathSettings = MathChallengeSettings(requiredCount = 4),
             sessionStartedAt = 1_700_000_000_000L,
             mathSessionSolvedCount = 2,
-            mathSessionErrorsCount = 3
+            mathSessionErrorsCount = 2,
+            mathSessionProblems = solvedProblems
         )
 
         val decoded = json.decodeFromString<PendingChallenge>(json.encodeToString(pending))
 
         assertEquals(pending, decoded)
         assertEquals(problem to 2, decoded.matchingMathState(MathChallengeSettings(requiredCount = 4)))
+        assertEquals(solvedProblems, decoded.mathSessionProblems)
+        assertEquals("5 + 3 = 8", decoded.mathSessionProblems[1].formattedWithAnswer)
     }
 }

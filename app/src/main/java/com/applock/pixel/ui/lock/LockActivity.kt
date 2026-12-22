@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
@@ -28,7 +29,20 @@ import com.applock.pixel.AppLockApplication
 import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.ChallengeSessionRecord
 import com.applock.pixel.data.ChallengeType
+import com.applock.pixel.data.MathSessionProblemRecord
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val LockMathSessionProblemsSaver = Saver<List<MathSessionProblemRecord>, String>(
+    save = { problems -> Json.encodeToString(problems) },
+    restore = { encoded ->
+        runCatching {
+            Json.decodeFromString<List<MathSessionProblemRecord>>(encoded)
+        }.getOrDefault(emptyList())
+    }
+)
 
 class LockActivity : FragmentActivity() {
 
@@ -142,6 +156,28 @@ class LockActivity : FragmentActivity() {
                     ) {
                         mutableIntStateOf(pendingChallenge?.mathSessionErrorsCount ?: 0)
                     }
+                    var mathSessionProblems by rememberSaveable(
+                        targetPackage,
+                        lockMode,
+                        effectiveChallengeType,
+                        stateSaver = LockMathSessionProblemsSaver
+                    ) {
+                        mutableStateOf(pendingChallenge?.mathSessionProblems.orEmpty())
+                    }
+                    var memoryFlipsCount by rememberSaveable(
+                        targetPackage,
+                        lockMode,
+                        effectiveChallengeType
+                    ) {
+                        mutableStateOf<Int?>(null)
+                    }
+                    var memoryIdealFlips by rememberSaveable(
+                        targetPackage,
+                        lockMode,
+                        effectiveChallengeType
+                    ) {
+                        mutableStateOf<Int?>(null)
+                    }
                     var finishStarted by rememberSaveable(
                         targetPackage,
                         lockMode,
@@ -169,7 +205,8 @@ class LockActivity : FragmentActivity() {
                         effectiveChallengeType,
                         sessionStartedAt,
                         mathSessionSolved,
-                        mathSessionErrors
+                        mathSessionErrors,
+                        mathSessionProblems
                     ) {
                         if (lockMode == MODE_CHALLENGE &&
                             effectiveChallengeType == ChallengeType.MATH &&
@@ -180,7 +217,8 @@ class LockActivity : FragmentActivity() {
                                 packageName = targetPackage,
                                 startedAt = sessionStartedAt,
                                 solvedCount = mathSessionSolved,
-                                errorsCount = mathSessionErrors
+                                errorsCount = mathSessionErrors,
+                                problems = mathSessionProblems
                             )
                         }
                     }
@@ -200,6 +238,7 @@ class LockActivity : FragmentActivity() {
                                         initialSolvedCount = savedMath?.second ?: 0,
                                         initialSessionSolvedCount = mathSessionSolved,
                                         initialSessionErrorsCount = mathSessionErrors,
+                                        initialSessionProblems = mathSessionProblems,
                                         onProblemChanged = { problem, solvedCount ->
                                             app.applicationScope.launch {
                                                 app.repository.savePendingMathState(
@@ -214,9 +253,13 @@ class LockActivity : FragmentActivity() {
                                             mathSessionSolved = solved
                                             mathSessionErrors = errors
                                         },
-                                        onSessionStats = { solved, errors ->
+                                        onSessionProblemsChanged = { problems ->
+                                            mathSessionProblems = problems
+                                        },
+                                        onSessionStats = { solved, errors, problems ->
                                             mathSessionSolved = solved
                                             mathSessionErrors = errors
+                                            mathSessionProblems = problems
                                         },
                                         onCompleted = {
                                             if (finishStarted) return@MathChallengeScreen
@@ -239,7 +282,8 @@ class LockActivity : FragmentActivity() {
                                                         startedAt = sessionStartedAt,
                                                         completedAt = completedAt,
                                                         mathSolvedCount = mathSessionSolved,
-                                                        mathErrorsCount = mathSessionErrors
+                                                        mathErrorsCount = mathSessionErrors,
+                                                        mathProblems = mathSessionProblems
                                                     )
                                                 )
                                             }
@@ -269,6 +313,10 @@ class LockActivity : FragmentActivity() {
                                                 )
                                             }
                                         },
+                                        onSessionStats = { flips, ideal ->
+                                            memoryFlipsCount = flips
+                                            memoryIdealFlips = ideal
+                                        },
                                         onCompleted = {
                                             if (finishStarted) return@MemoryChallengeScreen
                                             finishStarted = true
@@ -288,7 +336,9 @@ class LockActivity : FragmentActivity() {
                                                         appLabel = statsAppLabel,
                                                         challengeType = ChallengeType.MEMORY,
                                                         startedAt = sessionStartedAt,
-                                                        completedAt = completedAt
+                                                        completedAt = completedAt,
+                                                        memoryFlipsCount = memoryFlipsCount,
+                                                        memoryIdealFlips = memoryIdealFlips
                                                     )
                                                 )
                                             }

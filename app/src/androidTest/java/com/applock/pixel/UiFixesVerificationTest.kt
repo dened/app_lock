@@ -48,7 +48,8 @@ class UiFixesVerificationTest {
             MaterialTheme {
                 InstantLockTab(
                     apps = apps,
-                    lockedPackages = setOf("com.gamma"),
+                    unlockedPackages = setOf("com.alpha", "com.beta"),
+                    timedPackages = emptySet(),
                     onToggleLock = { _, _ -> }
                 )
             }

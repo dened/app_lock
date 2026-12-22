@@ -20,6 +20,7 @@ data class PendingChallenge(
     val sessionStartedAt: Long? = null,
     val mathSessionSolvedCount: Int = 0,
     val mathSessionErrorsCount: Int = 0,
+    val mathSessionProblems: List<MathSessionProblemRecord> = emptyList(),
     val memoryGame: MemoryGameState? = null
 ) {
     /**
