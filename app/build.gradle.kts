@@ -3,7 +3,6 @@ import com.google.firebase.appdistribution.gradle.firebaseAppDistribution
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -67,12 +66,12 @@ val currentVersionCode = (versionProperties.getProperty("VERSION_CODE")?.toIntOr
 
 android {
     namespace = "com.applock.pixel"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.applock.pixel"
-        minSdk = 33
-        targetSdk = 36
+        minSdk = 28
+        targetSdk = 37
         versionCode = currentVersionCode
         versionName = currentVersionName
 
@@ -122,9 +121,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+
     buildFeatures {
         compose = true
     }

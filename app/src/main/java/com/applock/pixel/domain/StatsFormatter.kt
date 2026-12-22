@@ -19,9 +19,9 @@ object StatsFormatter {
         val seconds = totalSeconds % 60L
 
         return when {
-            hours > 0 -> "${hours} ч ${minutes} мин"
-            minutes > 0 -> "${minutes} мин ${seconds} сек"
-            else -> "${seconds} сек"
+            hours > 0 -> "$hours ч $minutes мин"
+            minutes > 0 -> "$minutes мин $seconds сек"
+            else -> "$seconds сек"
         }
     }
 

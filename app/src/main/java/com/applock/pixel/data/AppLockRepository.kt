@@ -14,6 +14,7 @@ import com.applock.pixel.data.db.AppLockDatabase
 import com.applock.pixel.data.db.ChallengeSessionEntity
 import com.applock.pixel.data.db.MathFactProgressEntity
 import com.applock.pixel.domain.MathProblem
+import com.applock.pixel.domain.MemoryGameState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -202,17 +203,26 @@ class AppLockRepository(private val context: Context) {
                 prefs[Keys.PENDING_CHALLENGES_JSON]
             ).toMutableMap()
 
-            val current = pendingMap[packageName]
+            val current = pendingMap[packageName]?.takeIf {
+                it.challengeType == ChallengeType.MATH
+            }
             if (current != null &&
-                current.challengeType == ChallengeType.MATH &&
                 current.mathProblem == problem &&
                 current.mathSolvedCount == solvedCount &&
+                current.mathMaxAddend == null &&
+                current.mathAddendCount == null &&
                 current.mathSettings?.sanitized() == safeSettings
             ) {
                 return@edit
             }
 
-            pendingMap[packageName] = PendingChallenge(
+            pendingMap[packageName] = current?.copy(
+                mathProblem = problem,
+                mathSolvedCount = solvedCount,
+                mathMaxAddend = null,
+                mathAddendCount = null,
+                mathSettings = safeSettings
+            ) ?: PendingChallenge(
                 packageName = packageName,
                 challengeType = ChallengeType.MATH,
                 mathProblem = problem,
@@ -236,18 +246,26 @@ class AppLockRepository(private val context: Context) {
                 prefs[Keys.PENDING_CHALLENGES_JSON]
             ).toMutableMap()
 
-            val current = pendingMap[packageName]
+            val current = pendingMap[packageName]?.takeIf {
+                it.challengeType == ChallengeType.MATH
+            }
             if (current != null &&
-                current.challengeType == ChallengeType.MATH &&
                 current.mathProblem == problem &&
                 current.mathSolvedCount == solvedCount &&
                 current.mathMaxAddend == maxAddend &&
-                current.mathAddendCount == addendCount
+                current.mathAddendCount == addendCount &&
+                current.mathSettings == null
             ) {
                 return@edit
             }
 
-            pendingMap[packageName] = PendingChallenge(
+            pendingMap[packageName] = current?.copy(
+                mathProblem = problem,
+                mathSolvedCount = solvedCount,
+                mathMaxAddend = maxAddend,
+                mathAddendCount = addendCount,
+                mathSettings = null
+            ) ?: PendingChallenge(
                 packageName = packageName,
                 challengeType = ChallengeType.MATH,
                 mathProblem = problem,
@@ -255,6 +273,68 @@ class AppLockRepository(private val context: Context) {
                 mathMaxAddend = maxAddend,
                 mathAddendCount = addendCount
             )
+            prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
+        }
+    }
+
+    suspend fun ensurePendingChallengeSession(
+        packageName: String,
+        challengeType: ChallengeType,
+        startedAt: Long
+    ) {
+        if (packageName.isBlank() || startedAt <= 0L) return
+        context.dataStore.edit { prefs ->
+            val pendingMap = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+            val current = pendingMap[packageName] ?: return@edit
+            if (current.challengeType != challengeType || current.sessionStartedAt != null) {
+                return@edit
+            }
+            pendingMap[packageName] = current.copy(sessionStartedAt = startedAt)
+            prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
+        }
+    }
+
+    suspend fun savePendingMathSessionStats(
+        packageName: String,
+        startedAt: Long,
+        solvedCount: Int,
+        errorsCount: Int
+    ) {
+        if (packageName.isBlank() || startedAt <= 0L) return
+        context.dataStore.edit { prefs ->
+            val pendingMap = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+            val current = pendingMap[packageName]?.takeIf {
+                it.challengeType == ChallengeType.MATH
+            } ?: return@edit
+            val updated = current.copy(
+                sessionStartedAt = current.sessionStartedAt ?: startedAt,
+                mathSessionSolvedCount = solvedCount.coerceAtLeast(0),
+                mathSessionErrorsCount = errorsCount.coerceAtLeast(0)
+            )
+            if (updated == current) return@edit
+            pendingMap[packageName] = updated
+            prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
+        }
+    }
+
+    suspend fun savePendingMemoryState(
+        packageName: String,
+        gameState: MemoryGameState
+    ) {
+        if (packageName.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val pendingMap = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+            val current = pendingMap[packageName]?.takeIf {
+                it.challengeType == ChallengeType.MEMORY
+            } ?: return@edit
+            if (current.memoryGame == gameState) return@edit
+            pendingMap[packageName] = current.copy(memoryGame = gameState)
             prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
         }
     }

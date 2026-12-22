@@ -20,7 +20,7 @@ object BiometricHelper {
     fun showBiometricPrompt(
         activity: FragmentActivity,
         title: String = "Разблокировка App Lock",
-        subtitle: String = "Подтвердите отпечаток пальца",
+        subtitle: String = "Подтвердите личность",
         negativeButtonText: String = "Графический ключ",
         onSuccess: () -> Unit,
         onFallbackOrError: () -> Unit = {}

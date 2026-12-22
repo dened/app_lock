@@ -20,8 +20,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.hypot
+
+const val PATTERN_LOCK_TEST_TAG = "pattern_lock"
 
 @Composable
 fun PatternLockView(
@@ -57,6 +60,7 @@ fun PatternLockView(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
+            .testTag(PATTERN_LOCK_TEST_TAG)
             .onSizeChanged { canvasSize = it }
             .pointerInput(Unit) {
                 detectDragGestures(

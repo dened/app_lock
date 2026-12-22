@@ -47,7 +47,7 @@ fun InstantLockTab(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            text = "Блокируются сразу при запуске по отпечатку пальца или графическому ключу.",
+            text = "Блокируются сразу при запуске по биометрии или графическому ключу.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)

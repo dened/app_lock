@@ -1,5 +1,27 @@
 ## Unreleased
 
+### Added
+
+- Full-screen tablet layouts for portrait and landscape windows: adaptive navigation rail on medium/expanded windows, centered content width limits, two-pane math challenge on wide windows, and a height/width-aware memory board that always fits without scrolling.
+- Session snapshots in `PendingChallenge`: in-progress memory board, session start time, and math session solved/error counters survive rotation, resizing and lock-screen relaunch.
+- Unit tests for adaptive layout/board sizing and pending-challenge session snapshots.
+
+### Changed
+
+- Biometric prompts and settings use neutral «Биометрия» wording; both strong and weak device biometrics remain allowed for face-capable tablets.
+- Onboarding copy no longer names a specific phone model.
+- Settings refresh the accessibility-service status when returning to the screen.
+
+### Fixed
+
+- Rotation or window resizing no longer asks for the parent key again when settings were already unlocked, and no longer resets the memory board, session timer or math session counters.
+- Removed the forced portrait orientation from `LockActivity`.
+- Pattern lock screen now keeps the complete 3x3 grid visible in short landscape windows (side-by-side layout) and scales it down for large font scales or very short windows instead of requiring a scroll that conflicts with pattern drawing.
+
+### Documentation
+
+- Documented the supported full-screen tablet scope and explicitly excluded multi-window, split-screen, freeform/desktop windows, DeX, simultaneously visible protected apps, foldable hinge postures and cross-profile (work/personal profile) use.
+
 ## 1.2.0 - 2026-12-20
 
 ### Added

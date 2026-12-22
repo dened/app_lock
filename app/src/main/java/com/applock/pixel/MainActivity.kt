@@ -1,6 +1,5 @@
 package com.applock.pixel
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -8,22 +7,22 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -40,6 +39,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,6 +48,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,17 +59,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.applock.pixel.data.AppLockSettings
+import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.InstalledAppsLoader
+import com.applock.pixel.ui.adaptive.adaptiveWindowLayout
 import com.applock.pixel.ui.lock.BiometricPatternLockScreen
+import com.applock.pixel.ui.lock.LockActivity
 import com.applock.pixel.ui.screens.InstantLockTab
 import com.applock.pixel.ui.screens.MathSettingsScreen
 import com.applock.pixel.ui.screens.OnboardingScreen
@@ -75,8 +84,19 @@ import com.applock.pixel.ui.screens.SettingsTab
 import com.applock.pixel.ui.screens.StatsTab
 import com.applock.pixel.ui.screens.TimedLockTab
 import kotlinx.coroutines.launch
-import com.applock.pixel.data.ChallengeType
-import com.applock.pixel.ui.lock.LockActivity
+
+private val MAIN_CONTENT_MAX_WIDTH = 840.dp
+
+private enum class MainTab(
+    val title: String,
+    val navigationLabel: String,
+    val icon: ImageVector
+) {
+    INSTANT("Мгновенная блокировка", "Сразу", Icons.Default.Lock),
+    TIMED("Таймер и задания", "Таймер", Icons.Default.Timer),
+    STATS("Статистика", "Статистика", Icons.Default.BarChart),
+    SETTINGS("Настройки", "Настройки", Icons.Default.Settings)
+}
 
 class MainActivity : FragmentActivity() {
 
@@ -98,15 +118,15 @@ class MainActivity : FragmentActivity() {
                 }
             }
             MaterialTheme {
+                val mainViewModel: MainViewModel = viewModel()
                 val settings by app.repository.settingsFlow.collectAsState(initial = null)
                 val scope = rememberCoroutineScope()
                 val lifecycleOwner = LocalLifecycleOwner.current
-                var parentUnlocked by remember { mutableStateOf(false) }
 
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_STOP && !isChangingConfigurations) {
-                            parentUnlocked = false
+                            mainViewModel.onAppLeftForeground()
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -131,23 +151,23 @@ class MainActivity : FragmentActivity() {
                                     scope.launch { app.repository.savePattern(pattern) }
                                 },
                                 onFinish = {
-                                    parentUnlocked = true
+                                    mainViewModel.onUnlocked()
                                     scope.launch { app.repository.setOnboardingCompleted(true) }
                                 }
                             )
-                        } else if (current.lockingEnabled && !parentUnlocked) {
+                        } else if (current.lockingEnabled && !mainViewModel.parentUnlocked) {
                             BiometricPatternLockScreen(
                                 appLabel = "App Lock (Настройки)",
                                 expectedPatternHash = current.patternHash,
                                 biometricEnabled = current.biometricEnabled,
-                                onUnlocked = { parentUnlocked = true }
+                                onUnlocked = { mainViewModel.onUnlocked() }
                             )
                         } else {
                             MainContent(
                                 settings = current,
                                 app = app,
                                 onToggleLocking = { enabled ->
-                                    if (enabled) parentUnlocked = true
+                                    if (enabled) mainViewModel.onUnlocked()
                                     scope.launch { app.repository.setLockingEnabled(enabled) }
                                 }
                             )
@@ -170,7 +190,7 @@ private fun MainContent(
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showMathSettings by rememberSaveable { mutableStateOf(false) }
-    var showClearStatsDialog by remember { mutableStateOf(false) }
+    var showClearStatsDialog by rememberSaveable { mutableStateOf(false) }
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     val challengeSessions by app.repository.challengeSessionsFlow.collectAsState(initial = emptyList())
     val mathProgress by app.repository.mathProgressFlow.collectAsState(initial = emptyMap())
@@ -193,148 +213,189 @@ private fun MainContent(
         return
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets.safeDrawing.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Top
-                ),
-                title = {
-                    Text(
-                        when (selectedTab) {
-                            0 -> "Мгновенная блокировка"
-                            1 -> "Таймер и задания"
-                            2 -> "Статистика"
-                            else -> "Настройки"
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val adaptiveLayout = adaptiveWindowLayout(maxWidth.value, maxHeight.value)
+        val contentScaffold: @Composable (Modifier, Boolean) -> Unit = { modifier, showBottomBar ->
+            Scaffold(
+                modifier = modifier,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                topBar = {
+                    TopAppBar(
+                        windowInsets = WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+                        ),
+                        title = {
+                            Text(MainTab.entries[selectedTab].title)
+                        },
+                        actions = {
+                            if (selectedTab == MainTab.STATS.ordinal &&
+                                (challengeSessions.isNotEmpty() || mathProgress.isNotEmpty())
+                            ) {
+                                IconButton(onClick = { showClearStatsDialog = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Очистить статистику"
+                                    )
+                                }
+                            }
                         }
                     )
                 },
-                actions = {
-                    if (selectedTab == 2 && (challengeSessions.isNotEmpty() || mathProgress.isNotEmpty())) {
-                        IconButton(onClick = { showClearStatsDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Очистить статистику"
-                            )
+                bottomBar = {
+                    if (showBottomBar) {
+                        AppBottomNavigation(
+                            selectedTab = selectedTab,
+                            onSelectTab = { selectedTab = it }
+                        )
+                    }
+                }
+            ) { padding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .widthIn(max = MAIN_CONTENT_MAX_WIDTH)
+                            .fillMaxWidth()
+                    ) {
+                        MasterLockSwitchBanner(
+                            settings = settings,
+                            onToggle = onToggleLocking
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            when (selectedTab) {
+                                MainTab.INSTANT.ordinal -> InstantLockTab(
+                                    apps = installedApps,
+                                    lockedPackages = settings.instantLockedPackages,
+                                    onToggleLock = { pkg, enabled ->
+                                        scope.launch {
+                                            app.repository.toggleInstantLock(pkg, enabled)
+                                        }
+                                    }
+                                )
+
+                                MainTab.TIMED.ordinal -> TimedLockTab(
+                                    apps = installedApps,
+                                    timedRules = settings.timedLockedApps,
+                                    memoryColumns = settings.memoryColumns,
+                                    memoryRows = settings.memoryRows,
+                                    onSaveRule = { rule ->
+                                        scope.launch { app.repository.setTimedRule(rule) }
+                                    },
+                                    onRemoveRule = { pkg ->
+                                        scope.launch { app.repository.removeTimedRule(pkg) }
+                                    }
+                                )
+
+                                MainTab.STATS.ordinal -> StatsTab(
+                                    sessions = challengeSessions,
+                                    mathProgress = mathProgress,
+                                    onClearStatistics = {
+                                        scope.launch { app.repository.clearStatistics() }
+                                    },
+                                    showClearDialog = showClearStatsDialog,
+                                    onDismissClearDialog = { showClearStatsDialog = false }
+                                )
+
+                                else -> SettingsTab(
+                                    settings = settings,
+                                    onOpenMathSettings = { showMathSettings = true },
+                                    onUpdateMemory = { columns, rows ->
+                                        scope.launch {
+                                            app.repository.updateMemorySettings(columns, rows)
+                                        }
+                                    },
+                                    onToggleBiometric = { enabled ->
+                                        scope.launch {
+                                            app.repository.setBiometricEnabled(enabled)
+                                        }
+                                    },
+                                    onToggleProtectSettings = { enabled ->
+                                        scope.launch {
+                                            app.repository.setProtectSystemSettings(enabled)
+                                        }
+                                    },
+                                    onSavePattern = { pattern ->
+                                        scope.launch { app.repository.savePattern(pattern) }
+                                    },
+                                    onLaunchMemory = {
+                                        context.startActivity(
+                                            Intent(context, LockActivity::class.java).apply {
+                                                putExtra("extra_target_package", "")
+                                                putExtra("extra_lock_mode", "mode_challenge")
+                                                putExtra("extra_challenge_type", ChallengeType.MEMORY.name)
+                                            }
+                                        )
+                                    },
+                                    onLaunchMath = {
+                                        context.startActivity(
+                                            Intent(context, LockActivity::class.java).apply {
+                                                putExtra("extra_target_package", "")
+                                                putExtra("extra_lock_mode", "mode_challenge")
+                                                putExtra("extra_challenge_type", ChallengeType.MATH.name)
+                                            }
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 }
-            )
-        },
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                    label = { Text("Сразу") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Timer, contentDescription = null) },
-                    label = { Text("Таймер") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                    label = { Text("Статистика") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text("Настройки") }
-                )
             }
         }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            MasterLockSwitchBanner(
-                settings = settings,
-                onToggle = onToggleLocking
+
+        if (adaptiveLayout.useNavigationRail) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                AppNavigationRail(
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it }
+                )
+                contentScaffold(Modifier.weight(1f), false)
+            }
+        } else {
+            contentScaffold(Modifier.fillMaxSize(), true)
+        }
+    }
+}
+
+@Composable
+private fun AppBottomNavigation(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit
+) {
+    NavigationBar {
+        MainTab.entries.forEachIndexed { index, tab ->
+            NavigationBarItem(
+                selected = selectedTab == index,
+                onClick = { onSelectTab(index) },
+                icon = { Icon(tab.icon, contentDescription = null) },
+                label = { Text(tab.navigationLabel) }
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
-                when (selectedTab) {
-                0 -> InstantLockTab(
-                    apps = installedApps,
-                    lockedPackages = settings.instantLockedPackages,
-                    onToggleLock = { pkg, enabled ->
-                        scope.launch { app.repository.toggleInstantLock(pkg, enabled) }
-                    }
-                )
+        }
+    }
+}
 
-                1 -> TimedLockTab(
-                    apps = installedApps,
-                    timedRules = settings.timedLockedApps,
-                    memoryColumns = settings.memoryColumns,
-                    memoryRows = settings.memoryRows,
-                    onSaveRule = { rule ->
-                        scope.launch { app.repository.setTimedRule(rule) }
-                    },
-                    onRemoveRule = { pkg ->
-                        scope.launch { app.repository.removeTimedRule(pkg) }
-                    }
-                )
-
-                2 -> StatsTab(
-                    sessions = challengeSessions,
-                    mathProgress = mathProgress,
-                    onClearStatistics = {
-                        scope.launch { app.repository.clearStatistics() }
-                    },
-                    showClearDialog = showClearStatsDialog,
-                    onDismissClearDialog = { showClearStatsDialog = false }
-                )
-
-                3 -> SettingsTab(
-                    settings = settings,
-                    onOpenMathSettings = { showMathSettings = true },
-                    onUpdateMemory = { columns, rows ->
-                        scope.launch {
-                            app.repository.updateMemorySettings(columns, rows)
-                        }
-                    },
-                    onToggleBiometric = { enabled ->
-                        scope.launch { app.repository.setBiometricEnabled(enabled) }
-                    },
-                    onToggleProtectSettings = { enabled ->
-                        scope.launch { app.repository.setProtectSystemSettings(enabled) }
-                    },
-                    onSavePattern = { pattern ->
-                        scope.launch { app.repository.savePattern(pattern) }
-                    },
-                    onLaunchMemory = {
-                        context.startActivity(
-                            Intent(context, LockActivity::class.java).apply {
-                                putExtra("extra_target_package", "")
-                                putExtra("extra_lock_mode", "mode_challenge")
-                                putExtra("extra_challenge_type", ChallengeType.MEMORY.name)
-                            }
-                        )
-                    },
-                    onLaunchMath = {
-                        context.startActivity(
-                            Intent(context, LockActivity::class.java).apply {
-                                putExtra("extra_target_package", "")
-                                putExtra("extra_lock_mode", "mode_challenge")
-                                putExtra("extra_challenge_type", ChallengeType.MATH.name)
-                            }
-                        )
-                    }
-                )
-            }
-            }
+@Composable
+private fun AppNavigationRail(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit
+) {
+    NavigationRail {
+        MainTab.entries.forEachIndexed { index, tab ->
+            NavigationRailItem(
+                selected = selectedTab == index,
+                onClick = { onSelectTab(index) },
+                icon = { Icon(tab.icon, contentDescription = null) },
+                label = { Text(tab.navigationLabel) }
+            )
         }
     }
 }

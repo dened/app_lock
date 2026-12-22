@@ -1,7 +1,9 @@
 package com.applock.pixel.domain
 
+import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
+@Serializable
 data class MemoryCard(
     val id: Int,
     val emoji: String,
@@ -10,6 +12,7 @@ data class MemoryCard(
     val isGift: Boolean = false
 )
 
+@Serializable
 data class MemoryGameState(
     val cards: List<MemoryCard>,
     val columns: Int = DEFAULT_COLUMNS,
@@ -104,13 +107,10 @@ object MemoryGameEngine {
 
         updatedCards[index] = clicked.copy(isFaceUp = true)
 
-        val firstIdx = state.firstSelectedIndex
-        if (firstIdx == null) {
-            return state.copy(
-                cards = updatedCards,
-                firstSelectedIndex = index
-            )
-        }
+        val firstIdx = state.firstSelectedIndex ?: return state.copy(
+            cards = updatedCards,
+            firstSelectedIndex = index
+        )
 
         val firstCard = updatedCards[firstIdx]
         return if (firstCard.emoji == clicked.emoji) {

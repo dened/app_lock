@@ -9,14 +9,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -114,10 +117,73 @@ class LockActivity : FragmentActivity() {
 
             MaterialTheme {
                 key(targetPackage, lockMode, effectiveChallengeType) {
-                    val sessionStartedAt = remember { System.currentTimeMillis() }
+                    var sessionStartedAt by rememberSaveable(
+                        targetPackage,
+                        lockMode,
+                        effectiveChallengeType
+                    ) {
+                        mutableLongStateOf(
+                            pendingChallenge?.sessionStartedAt?.takeIf { it > 0L }
+                                ?: System.currentTimeMillis()
+                        )
+                    }
                     val statsAppLabel = if (targetPackage.isBlank()) "Тестовый запуск" else appLabel
-                    var mathSessionSolved by remember { mutableIntStateOf(0) }
-                    var mathSessionErrors by remember { mutableIntStateOf(0) }
+                    var mathSessionSolved by rememberSaveable(
+                        targetPackage,
+                        lockMode,
+                        effectiveChallengeType
+                    ) {
+                        mutableIntStateOf(pendingChallenge?.mathSessionSolvedCount ?: 0)
+                    }
+                    var mathSessionErrors by rememberSaveable(
+                        targetPackage,
+                        lockMode,
+                        effectiveChallengeType
+                    ) {
+                        mutableIntStateOf(pendingChallenge?.mathSessionErrorsCount ?: 0)
+                    }
+                    var finishStarted by rememberSaveable(
+                        targetPackage,
+                        lockMode,
+                        effectiveChallengeType
+                    ) { mutableStateOf(false) }
+
+                    LaunchedEffect(
+                        targetPackage,
+                        lockMode,
+                        effectiveChallengeType,
+                        sessionStartedAt
+                    ) {
+                        if (lockMode == MODE_CHALLENGE && targetPackage.isNotBlank()) {
+                            app.repository.ensurePendingChallengeSession(
+                                packageName = targetPackage,
+                                challengeType = effectiveChallengeType,
+                                startedAt = sessionStartedAt
+                            )
+                        }
+                    }
+
+                    LaunchedEffect(
+                        targetPackage,
+                        lockMode,
+                        effectiveChallengeType,
+                        sessionStartedAt,
+                        mathSessionSolved,
+                        mathSessionErrors
+                    ) {
+                        if (lockMode == MODE_CHALLENGE &&
+                            effectiveChallengeType == ChallengeType.MATH &&
+                            targetPackage.isNotBlank() &&
+                            !finishStarted
+                        ) {
+                            app.repository.savePendingMathSessionStats(
+                                packageName = targetPackage,
+                                startedAt = sessionStartedAt,
+                                solvedCount = mathSessionSolved,
+                                errorsCount = mathSessionErrors
+                            )
+                        }
+                    }
 
                     when (lockMode) {
                         MODE_CHALLENGE -> {
@@ -132,6 +198,8 @@ class LockActivity : FragmentActivity() {
                                         repository = app.repository,
                                         initialProblem = savedMath?.first,
                                         initialSolvedCount = savedMath?.second ?: 0,
+                                        initialSessionSolvedCount = mathSessionSolved,
+                                        initialSessionErrorsCount = mathSessionErrors,
                                         onProblemChanged = { problem, solvedCount ->
                                             app.applicationScope.launch {
                                                 app.repository.savePendingMathState(
@@ -142,11 +210,17 @@ class LockActivity : FragmentActivity() {
                                                 )
                                             }
                                         },
+                                        onSessionProgressChanged = { solved, errors ->
+                                            mathSessionSolved = solved
+                                            mathSessionErrors = errors
+                                        },
                                         onSessionStats = { solved, errors ->
                                             mathSessionSolved = solved
                                             mathSessionErrors = errors
                                         },
                                         onCompleted = {
+                                            if (finishStarted) return@MathChallengeScreen
+                                            finishStarted = true
                                             val completedAt = System.currentTimeMillis()
                                             AppDiagnostics.logEvent(
                                                 "lock_unlocked",
@@ -183,7 +257,21 @@ class LockActivity : FragmentActivity() {
                                         appLabel = appLabel,
                                         columns = settings.memoryColumns,
                                         rows = settings.memoryRows,
+                                        initialGameState = pendingChallenge?.matchingMemoryState(
+                                            columns = settings.memoryColumns,
+                                            rows = settings.memoryRows
+                                        ),
+                                        onGameStateChanged = { gameState ->
+                                            app.applicationScope.launch {
+                                                app.repository.savePendingMemoryState(
+                                                    packageName = targetPackage,
+                                                    gameState = gameState
+                                                )
+                                            }
+                                        },
                                         onCompleted = {
+                                            if (finishStarted) return@MemoryChallengeScreen
+                                            finishStarted = true
                                             val completedAt = System.currentTimeMillis()
                                             AppDiagnostics.logEvent(
                                                 "lock_unlocked",

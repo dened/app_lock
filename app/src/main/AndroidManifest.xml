@@ -36,8 +36,7 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity=""
-            android:theme="@style/Theme.AppLock.Lock"
-            android:screenOrientation="portrait" />
+            android:theme="@style/Theme.AppLock.Lock" />
 
         <service
             android:name=".service.AppLockAccessibilityService"

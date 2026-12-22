@@ -1,4 +1,3 @@
-
 package com.applock.pixel.ui.lock
 
 import androidx.compose.animation.AnimatedVisibility
@@ -13,18 +12,25 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
@@ -45,6 +51,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +72,8 @@ import com.applock.pixel.data.AppLockRepository
 import com.applock.pixel.data.MathChallengeSettings
 import com.applock.pixel.domain.MathProblem
 import com.applock.pixel.domain.MathProblemGenerator
+import com.applock.pixel.domain.MathProblemType
+import com.applock.pixel.ui.adaptive.adaptiveWindowLayout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
@@ -77,6 +87,27 @@ private enum class MathFeedback {
     SUCCESS_WITHOUT_STAR
 }
 
+private val MathProblemSaver = listSaver<MathProblem, Any>(
+    save = { problem ->
+        listOf(
+            problem.expressionText,
+            problem.correctAnswer,
+            problem.type.name,
+            problem.factKey
+        )
+    },
+    restore = { values ->
+        runCatching {
+            MathProblem(
+                expressionText = values[0] as String,
+                correctAnswer = values[1] as Int,
+                type = MathProblemType.valueOf(values[2] as String),
+                factKey = values[3] as String
+            )
+        }.getOrNull()
+    }
+)
+
 @Composable
 fun MathChallengeScreen(
     appLabel: String,
@@ -84,7 +115,10 @@ fun MathChallengeScreen(
     repository: AppLockRepository,
     initialProblem: MathProblem? = null,
     initialSolvedCount: Int = 0,
+    initialSessionSolvedCount: Int = 0,
+    initialSessionErrorsCount: Int = 0,
     onProblemChanged: ((MathProblem, Int) -> Unit)? = null,
+    onSessionProgressChanged: ((solvedCount: Int, errorsCount: Int) -> Unit)? = null,
     onSessionStats: ((solvedCount: Int, errorsCount: Int) -> Unit)? = null,
     onCompleted: () -> Unit
 ) {
@@ -97,11 +131,11 @@ fun MathChallengeScreen(
         initial = emptyMap()
     )
 
-    var solvedCount by remember(safeSettings) {
+    var solvedCount by rememberSaveable(safeSettings) {
         mutableIntStateOf(initialSolvedCount.coerceIn(0, (safeRequired - 1).coerceAtLeast(0)))
     }
 
-    var problem by remember(safeSettings) {
+    var problem by rememberSaveable(safeSettings, stateSaver = MathProblemSaver) {
         mutableStateOf(
             initialProblem ?: MathProblemGenerator.generateAdaptive(
                 settings = safeSettings,
@@ -110,36 +144,44 @@ fun MathChallengeScreen(
         )
     }
 
-    var skipInitialShownRecord by remember(safeSettings) {
+    // A problem restored from a pending snapshot was already counted as shown.
+    // Keep the flag saveable so rotation does not count the same problem twice.
+    var shownRecorded by rememberSaveable(safeSettings) {
         mutableStateOf(initialProblem != null)
     }
 
-    var sessionSolvedCount by remember(safeSettings) {
-        mutableIntStateOf(0)
+    var sessionSolvedCount by rememberSaveable(safeSettings) {
+        mutableIntStateOf(initialSessionSolvedCount.coerceAtLeast(0))
     }
 
-    var sessionErrorsCount by remember(safeSettings) {
-        mutableIntStateOf(0)
+    var sessionErrorsCount by rememberSaveable(safeSettings) {
+        mutableIntStateOf(initialSessionErrorsCount.coerceAtLeast(0))
+    }
+
+    LaunchedEffect(sessionSolvedCount, sessionErrorsCount) {
+        onSessionProgressChanged?.invoke(sessionSolvedCount, sessionErrorsCount)
+    }
+
+    LaunchedEffect(problem, solvedCount) {
+        onProblemChanged?.invoke(problem, solvedCount)
     }
 
     LaunchedEffect(problem) {
-        onProblemChanged?.invoke(problem, solvedCount)
-        if (skipInitialShownRecord) {
-            skipInitialShownRecord = false
-        } else {
+        if (!shownRecorded) {
+            shownRecorded = true
             repository.recordMathShown(problem.progressKey)
         }
     }
 
-    var answerInput by remember { mutableStateOf("") }
+    var answerInput by rememberSaveable { mutableStateOf("") }
 
-    var feedback by remember {
+    var feedback by rememberSaveable {
         mutableStateOf(MathFeedback.NONE)
     }
 
-    var firstTry by remember { mutableStateOf(true) }
+    var firstTry by rememberSaveable { mutableStateOf(true) }
 
-    var errorsForCurrentProblem by remember {
+    var errorsForCurrentProblem by rememberSaveable {
         mutableIntStateOf(0)
     }
 
@@ -220,6 +262,7 @@ fun MathChallengeScreen(
                         progress = mathProgress,
                         previousFactKey = problem.progressKey
                     )
+                    shownRecorded = false
 
                     answerInput = ""
                     errorsForCurrentProblem = 0
@@ -243,6 +286,7 @@ fun MathChallengeScreen(
                         progress = mathProgress,
                         previousFactKey = problem.progressKey
                     )
+                    shownRecorded = false
 
                     answerInput = ""
                     errorsForCurrentProblem = 0
@@ -339,276 +383,121 @@ fun MathChallengeScreen(
                     rootPosition = it.positionInRoot()
                 }
         ) {
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                val adaptiveLayout = adaptiveWindowLayout(maxWidth.value, maxHeight.value)
 
-                    Text(
-                        text = "Время отдохнуть и решить задачи",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Text(
-                        text = appLabel,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (adaptiveLayout.useTwoPaneMath) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        repeat(safeRequired) { index ->
-                            val isWaitingForCurrentStar =
-                                feedback == MathFeedback.SUCCESS_WITH_STAR && !starFlightCompleted
-
-                            val earned =
-                                index < solvedCount &&
-                                        (!isWaitingForCurrentStar || index != solvedCount - 1)
-
-                            val starScale by animateFloatAsState(
-                                targetValue = if (earned) 1.15f else 0.85f,
-                                animationSpec = spring(
-                                    dampingRatio = 0.45f,
-                                    stiffness = 300f
-                                ),
-                                label = "star_scale_$index"
-                            )
-
-                            Icon(
-                                imageVector = if (earned) {
-                                    Icons.Filled.Star
-                                } else {
-                                    Icons.Outlined.StarOutline
-                                },
-                                contentDescription = if (earned) {
-                                    "Полученная звезда"
-                                } else {
-                                    "Ещё не полученная звезда"
-                                },
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .scale(starScale)
-                                    .onGloballyPositioned { coordinates ->
-                                        if (index == solvedCount - 1 && !starFlightCompleted) {
-                                            val position = coordinates.positionInRoot()
-                                            targetStarPosition = Offset(
-                                                x = position.x + coordinates.size.width / 2f,
-                                                y = position.y + coordinates.size.height / 2f
-                                            )
-                                        }
-                                    },
-                                tint = if (earned) {
-                                    Color(0xFFFFB300)
-                                } else {
-                                    MaterialTheme.colorScheme.outline
-                                }
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "$solvedCount из $safeRequired",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = when (feedback) {
-                            MathFeedback.SUCCESS_WITH_STAR,
-                            MathFeedback.SUCCESS_WITHOUT_STAR ->
-                                MaterialTheme.colorScheme.tertiaryContainer
-
-                            MathFeedback.WRONG ->
-                                MaterialTheme.colorScheme.errorContainer
-
-                            MathFeedback.NONE ->
-                                MaterialTheme.colorScheme.primaryContainer
-                        }
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 28.dp, horizontal = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = if (isSuccess) {
-                                problem.expressionText.replace(
-                                    "?",
-                                    problem.correctAnswer.toString()
-                                )
-                            } else {
-                                problem.expressionText
-                            },
-                            fontSize = 38.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = when {
-                                isSuccess ->
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-
-                                feedback == MathFeedback.WRONG ->
-                                    MaterialTheme.colorScheme.onErrorContainer
-
-                                else ->
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                            },
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = if (isSuccess) {
-                                problem.correctAnswer.toString()
-                            } else {
-                                answerInput.ifEmpty { "—" }
-                            },
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        AnimatedVisibility(
-                            visible = isSuccess,
-                            enter = fadeIn() +
-                                    scaleIn(initialScale = 0.5f) +
-                                    slideInVertically(initialOffsetY = { it / 2 }),
-                            exit = ExitTransition.None
-                        ) {
-                            val hasStar =
-                                feedback == MathFeedback.SUCCESS_WITH_STAR
-
-                            Row(
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (hasStar) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Star,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFFB300),
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .graphicsLayer {
-                                                alpha = if (starFlightStarted || starFlightCompleted) 0f else 1f
-                                            }
-                                            .onGloballyPositioned { coordinates ->
-                                                val position = coordinates.positionInRoot()
-                                                sourceStarPosition = Offset(
-                                                    x = position.x + coordinates.size.width / 2f,
-                                                    y = position.y + coordinates.size.height / 2f
-                                                )
-                                            }
-                                    )
-                                }
-
-                                Text(
-                                    text = if (hasStar) {
-                                        "Правильно!  +1 звезда"
-                                    } else {
-                                        "Правильно!"
-                                    },
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                            }
-                        }
-
-                        if (feedback == MathFeedback.WRONG) {
-                            Text(
-                                text = "Попробуй ещё раз",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val keys = listOf(
-                        listOf("1", "2", "3"),
-                        listOf("4", "5", "6"),
-                        listOf("7", "8", "9"),
-                        listOf("⌫", "0", "OK")
-                    )
-
-                    keys.forEach { row ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .widthIn(max = 1120.dp)
+                                .fillMaxSize()
+                                .padding(horizontal = 28.dp, vertical = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(28.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            row.forEach { key ->
-                                val isAction = key == "OK"
-                                val isDelete = key == "⌫"
-
-                                Button(
-                                    onClick = {
-                                        when {
-                                            isAction -> checkAnswer()
-                                            isDelete -> deleteDigit()
-                                            else -> addDigit(key.toInt())
-                                        }
-                                    },
-                                    enabled = when {
-                                        isAction ->
-                                            inputEnabled && answerInput.isNotEmpty()
-
-                                        else -> inputEnabled
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(62.dp),
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isAction) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.secondaryContainer
-                                        },
-                                        contentColor = if (isAction) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        }
-                                    )
-                                ) {
-                                    Text(
-                                        text = key,
-                                        fontSize = if (isAction) 20.sp else 26.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                MathProgressHeader(
+                                    appLabel = appLabel,
+                                    requiredCount = safeRequired,
+                                    solvedCount = solvedCount,
+                                    feedback = feedback,
+                                    starFlightCompleted = starFlightCompleted,
+                                    onTargetStarPosition = { targetStarPosition = it }
+                                )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                MathProblemCard(
+                                    problem = problem,
+                                    feedback = feedback,
+                                    isSuccess = isSuccess,
+                                    answerInput = answerInput,
+                                    starFlightStarted = starFlightStarted,
+                                    starFlightCompleted = starFlightCompleted,
+                                    onSourceStarPosition = { sourceStarPosition = it }
+                                )
                             }
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.72f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                MathKeypad(
+                                    inputEnabled = inputEnabled,
+                                    answerNotEmpty = answerInput.isNotEmpty(),
+                                    onDigit = ::addDigit,
+                                    onDelete = ::deleteDigit,
+                                    onConfirm = ::checkAnswer,
+                                    modifier = Modifier
+                                        .widthIn(max = 380.dp)
+                                        .fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val scrollState = rememberScrollState()
+                    val viewportHeight = maxHeight
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = 560.dp)
+                                .fillMaxWidth()
+                                .heightIn(min = viewportHeight)
+                                .padding(horizontal = 20.dp, vertical = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            MathProgressHeader(
+                                appLabel = appLabel,
+                                requiredCount = safeRequired,
+                                solvedCount = solvedCount,
+                                feedback = feedback,
+                                starFlightCompleted = starFlightCompleted,
+                                onTargetStarPosition = { targetStarPosition = it }
+                            )
+                            MathProblemCard(
+                                problem = problem,
+                                feedback = feedback,
+                                isSuccess = isSuccess,
+                                answerInput = answerInput,
+                                starFlightStarted = starFlightStarted,
+                                starFlightCompleted = starFlightCompleted,
+                                onSourceStarPosition = { sourceStarPosition = it }
+                            )
+                            MathKeypad(
+                                inputEnabled = inputEnabled,
+                                answerNotEmpty = answerInput.isNotEmpty(),
+                                onDigit = ::addDigit,
+                                onDelete = ::deleteDigit,
+                                onConfirm = ::checkAnswer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp)
+                            )
                         }
                     }
                 }
@@ -689,6 +578,302 @@ fun MathChallengeScreen(
                         tint = Color(0xFFFFB300),
                         modifier = Modifier.size(42.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MathProgressHeader(
+    appLabel: String,
+    requiredCount: Int,
+    solvedCount: Int,
+    feedback: MathFeedback,
+    starFlightCompleted: Boolean,
+    onTargetStarPosition: (Offset) -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Время отдохнуть и решить задачи",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+
+        Text(
+            text = appLabel,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(requiredCount) { index ->
+                val isWaitingForCurrentStar =
+                    feedback == MathFeedback.SUCCESS_WITH_STAR && !starFlightCompleted
+
+                val earned =
+                    index < solvedCount &&
+                        (!isWaitingForCurrentStar || index != solvedCount - 1)
+
+                val starScale by animateFloatAsState(
+                    targetValue = if (earned) 1.15f else 0.85f,
+                    animationSpec = spring(
+                        dampingRatio = 0.45f,
+                        stiffness = 300f
+                    ),
+                    label = "star_scale_$index"
+                )
+
+                Icon(
+                    imageVector = if (earned) {
+                        Icons.Filled.Star
+                    } else {
+                        Icons.Outlined.StarOutline
+                    },
+                    contentDescription = if (earned) {
+                        "Полученная звезда"
+                    } else {
+                        "Ещё не полученная звезда"
+                    },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .scale(starScale)
+                        .onGloballyPositioned { coordinates ->
+                            if (index == solvedCount - 1 && !starFlightCompleted) {
+                                val position = coordinates.positionInRoot()
+                                onTargetStarPosition(
+                                    Offset(
+                                        x = position.x + coordinates.size.width / 2f,
+                                        y = position.y + coordinates.size.height / 2f
+                                    )
+                                )
+                            }
+                        },
+                    tint = if (earned) {
+                        Color(0xFFFFB300)
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "$solvedCount из $requiredCount",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun MathProblemCard(
+    problem: MathProblem,
+    feedback: MathFeedback,
+    isSuccess: Boolean,
+    answerInput: String,
+    starFlightStarted: Boolean,
+    starFlightCompleted: Boolean,
+    onSourceStarPosition: (Offset) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = when (feedback) {
+                MathFeedback.SUCCESS_WITH_STAR,
+                MathFeedback.SUCCESS_WITHOUT_STAR ->
+                    MaterialTheme.colorScheme.tertiaryContainer
+
+                MathFeedback.WRONG ->
+                    MaterialTheme.colorScheme.errorContainer
+
+                MathFeedback.NONE ->
+                    MaterialTheme.colorScheme.primaryContainer
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp, horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = if (isSuccess) {
+                    problem.expressionText.replace(
+                        "?",
+                        problem.correctAnswer.toString()
+                    )
+                } else {
+                    problem.expressionText
+                },
+                fontSize = 38.sp,
+                fontWeight = FontWeight.Bold,
+                color = when {
+                    isSuccess ->
+                        MaterialTheme.colorScheme.onTertiaryContainer
+
+                    feedback == MathFeedback.WRONG ->
+                        MaterialTheme.colorScheme.onErrorContainer
+
+                    else ->
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                },
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = if (isSuccess) {
+                    problem.correctAnswer.toString()
+                } else {
+                    answerInput.ifEmpty { "—" }
+                },
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            AnimatedVisibility(
+                visible = isSuccess,
+                enter = fadeIn() +
+                    scaleIn(initialScale = 0.5f) +
+                    slideInVertically(initialOffsetY = { it / 2 }),
+                exit = ExitTransition.None
+            ) {
+                val hasStar = feedback == MathFeedback.SUCCESS_WITH_STAR
+
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (hasStar) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFFB300),
+                            modifier = Modifier
+                                .size(32.dp)
+                                .graphicsLayer {
+                                    alpha = if (starFlightStarted || starFlightCompleted) 0f else 1f
+                                }
+                                .onGloballyPositioned { coordinates ->
+                                    val position = coordinates.positionInRoot()
+                                    onSourceStarPosition(
+                                        Offset(
+                                            x = position.x + coordinates.size.width / 2f,
+                                            y = position.y + coordinates.size.height / 2f
+                                        )
+                                    )
+                                }
+                        )
+                    }
+
+                    Text(
+                        text = if (hasStar) {
+                            "Правильно!  +1 звезда"
+                        } else {
+                            "Правильно!"
+                        },
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+            }
+
+            if (feedback == MathFeedback.WRONG) {
+                Text(
+                    text = "Попробуй ещё раз",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MathKeypad(
+    inputEnabled: Boolean,
+    answerNotEmpty: Boolean,
+    onDigit: (Int) -> Unit,
+    onDelete: () -> Unit,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val keys = listOf(
+        listOf("1", "2", "3"),
+        listOf("4", "5", "6"),
+        listOf("7", "8", "9"),
+        listOf("⌫", "0", "OK")
+    )
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        keys.forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                row.forEach { key ->
+                    val isAction = key == "OK"
+                    val isDelete = key == "⌫"
+                    Button(
+                        onClick = {
+                            when {
+                                isAction -> onConfirm()
+                                isDelete -> onDelete()
+                                else -> onDigit(key.toInt())
+                            }
+                        },
+                        enabled = when {
+                            isAction -> inputEnabled && answerNotEmpty
+                            else -> inputEnabled
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 58.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isAction) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            contentColor = if (isAction) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            }
+                        )
+                    ) {
+                        Text(
+                            text = key,
+                            fontSize = if (isAction) 20.sp else 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.applock.pixel.data
 
 import com.applock.pixel.domain.MathProblem
+import com.applock.pixel.domain.MemoryGameState
 import kotlinx.serialization.Serializable
 
 /**
@@ -15,7 +16,11 @@ data class PendingChallenge(
     val mathSolvedCount: Int = 0,
     val mathMaxAddend: Int? = null,
     val mathAddendCount: Int? = null,
-    val mathSettings: MathChallengeSettings? = null
+    val mathSettings: MathChallengeSettings? = null,
+    val sessionStartedAt: Long? = null,
+    val mathSessionSolvedCount: Int = 0,
+    val mathSessionErrorsCount: Int = 0,
+    val memoryGame: MemoryGameState? = null
 ) {
     /**
      * Returns the saved math problem and solved count only if they match the current difficulty settings.
@@ -36,6 +41,23 @@ data class PendingChallenge(
         val savedSettings = mathSettings ?: return null
         if (savedSettings.sanitized() != settings.sanitized()) return null
         return savedProblem to mathSolvedCount
+    }
+
+    /**
+     * Returns the saved memory board only if it belongs to the current grid settings.
+     * Boards from an older grid size must never be rendered with mismatched columns/rows.
+     */
+    fun matchingMemoryState(columns: Int, rows: Int): MemoryGameState? {
+        if (challengeType != ChallengeType.MEMORY) return null
+        val savedGame = memoryGame ?: return null
+        val safeColumns = columns.coerceIn(
+            MemoryGameState.MIN_COLUMNS,
+            MemoryGameState.MAX_COLUMNS
+        )
+        val safeRows = rows.coerceIn(MemoryGameState.MIN_ROWS, MemoryGameState.MAX_ROWS)
+        if (savedGame.columns != safeColumns || savedGame.rows != safeRows) return null
+        if (savedGame.cards.size != safeColumns * safeRows) return null
+        return savedGame
     }
 }
 

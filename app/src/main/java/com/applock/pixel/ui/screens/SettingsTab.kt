@@ -22,6 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.domain.MathProblemType
 import com.applock.pixel.ui.components.PatternLockView
@@ -48,8 +52,19 @@ fun SettingsTab(
     onLaunchMath: () -> Unit
 ) {
     val context = LocalContext.current
-    val accessibilityActive = remember { isAccessibilityEnabled(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var accessibilityActive by remember { mutableStateOf(isAccessibilityEnabled(context)) }
     var showChangePatternDialog by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                accessibilityActive = isAccessibilityEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(
         modifier = Modifier
@@ -232,9 +247,9 @@ fun SettingsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Отпечаток пальца")
+                        Text("Биометрия")
                         Text(
-                            text = "Разблокировка биометрией для списка №1",
+                            text = "Использовать биометрию устройства для разблокировки",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
