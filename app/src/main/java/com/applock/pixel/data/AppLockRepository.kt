@@ -450,21 +450,26 @@ class AppLockRepository(private val context: Context) {
         }
     }
 
-    suspend fun toggleInstantLock(packageName: String, enabled: Boolean) {
+    suspend fun setAppAvailable(packageName: String, available: Boolean) {
         context.dataStore.edit { prefs ->
             if (packageName == "com.android.settings") {
-                prefs[Keys.PROTECT_SETTINGS] = enabled
+                prefs[Keys.PROTECT_SETTINGS] = !available
             }
 
             val unlocked = prefs[Keys.INSTANT_UNLOCKED]?.toMutableSet()
                 ?: mutableSetOf()
 
-            if (enabled) unlocked.remove(packageName)
-            else if (packageName != "com.android.settings") unlocked.add(packageName)
+            if (available) {
+                if (packageName != "com.android.settings") {
+                    unlocked.add(packageName)
+                }
+            } else {
+                unlocked.remove(packageName)
+            }
 
             prefs[Keys.INSTANT_UNLOCKED] = unlocked
 
-            if (enabled) {
+            if (available) {
                 val timed = decodeTimedMap(
                     prefs[Keys.TIMED_LOCKED_JSON]
                 ).toMutableMap()
@@ -488,6 +493,12 @@ class AppLockRepository(private val context: Context) {
         if (rule == null) return
 
         context.dataStore.edit { prefs ->
+            val unlocked = prefs[Keys.INSTANT_UNLOCKED]?.toMutableSet()
+                ?: mutableSetOf()
+            if (unlocked.remove(rule.packageName)) {
+                prefs[Keys.INSTANT_UNLOCKED] = unlocked
+            }
+
             val timed = decodeTimedMap(
                 prefs[Keys.TIMED_LOCKED_JSON]
             ).toMutableMap()

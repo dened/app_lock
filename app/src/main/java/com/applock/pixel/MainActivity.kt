@@ -75,9 +75,10 @@ import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.InstalledAppsLoader
 import com.applock.pixel.ui.adaptive.adaptiveWindowLayout
+import com.applock.pixel.ui.components.DevBadge
 import com.applock.pixel.ui.lock.BiometricPatternLockScreen
 import com.applock.pixel.ui.lock.LockActivity
-import com.applock.pixel.ui.screens.InstantLockTab
+import com.applock.pixel.ui.screens.AvailableAppsTab
 import com.applock.pixel.ui.screens.MathSettingsScreen
 import com.applock.pixel.ui.screens.OnboardingScreen
 import com.applock.pixel.ui.screens.SettingsTab
@@ -92,7 +93,7 @@ private enum class MainTab(
     val navigationLabel: String,
     val icon: ImageVector
 ) {
-    INSTANT("Мгновенная блокировка", "Сразу", Icons.Default.Lock),
+    AVAILABLE("Доступные приложения", "Доступные", Icons.Default.LockOpen),
     TIMED("Таймер и задания", "Таймер", Icons.Default.Timer),
     STATS("Статистика", "Статистика", Icons.Default.BarChart),
     SETTINGS("Настройки", "Настройки", Icons.Default.Settings)
@@ -157,7 +158,7 @@ class MainActivity : FragmentActivity() {
                             )
                         } else if (current.lockingEnabled && !mainViewModel.parentUnlocked) {
                             BiometricPatternLockScreen(
-                                appLabel = "App Lock (Настройки)",
+                                appLabel = if (BuildConfig.DEBUG) "App Lock DEV (Настройки)" else "App Lock (Настройки)",
                                 expectedPatternHash = current.patternHash,
                                 biometricEnabled = current.biometricEnabled,
                                 onUnlocked = { mainViewModel.onUnlocked() }
@@ -225,7 +226,13 @@ private fun MainContent(
                             WindowInsetsSides.Horizontal + WindowInsetsSides.Top
                         ),
                         title = {
-                            Text(MainTab.entries[selectedTab].title)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(MainTab.entries[selectedTab].title)
+                                DevBadge()
+                            }
                         },
                         actions = {
                             if (selectedTab == MainTab.STATS.ordinal &&
@@ -272,14 +279,14 @@ private fun MainContent(
                                 .weight(1f)
                         ) {
                             when (selectedTab) {
-                                MainTab.INSTANT.ordinal -> InstantLockTab(
+                                MainTab.AVAILABLE.ordinal -> AvailableAppsTab(
                                     apps = installedApps,
                                     unlockedPackages = settings.instantUnlockedPackages,
                                     timedPackages = settings.timedLockedApps.keys,
                                     protectSystemSettings = settings.protectSystemSettings,
-                                    onToggleLock = { pkg, enabled ->
+                                    onToggleAvailable = { pkg, available ->
                                         scope.launch {
-                                            app.repository.toggleInstantLock(pkg, enabled)
+                                            app.repository.setAppAvailable(pkg, available)
                                         }
                                     }
                                 )
@@ -408,13 +415,10 @@ private fun MasterLockSwitchBanner(
     onToggle: (Boolean) -> Unit
 ) {
     val enabled = settings.lockingEnabled
-    val excludedCount = (settings.instantUnlockedPackages - settings.timedLockedApps.keys - "com.android.settings").size
+    val availableCount = (settings.instantUnlockedPackages - settings.timedLockedApps.keys - "com.android.settings").size +
+        if (settings.protectSystemSettings) 0 else 1
     val timedCount = settings.timedLockedApps.size
-    val summary = if (excludedCount == 0) {
-        "Сразу: все • По таймеру: $timedCount"
-    } else {
-        "Сразу: все (кроме $excludedCount) • По таймеру: $timedCount"
-    }
+    val summary = "Доступные: $availableCount • Ожидание: $timedCount"
 
     Card(
         onClick = { onToggle(!enabled) },

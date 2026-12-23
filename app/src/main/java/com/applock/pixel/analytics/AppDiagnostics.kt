@@ -37,6 +37,8 @@ object AppDiagnostics {
         runCatching {
             FirebaseCrashlytics.getInstance().also {
                 it.isCrashlyticsCollectionEnabled = true
+                it.setCustomKey("build_type", if (com.applock.pixel.BuildConfig.DEBUG) "debug" else "release")
+                it.setCustomKey("app_id", com.applock.pixel.BuildConfig.APPLICATION_ID)
                 crashlytics = it
             }
         }.onFailure { error ->

@@ -35,14 +35,15 @@ object TestHelpers {
     }
 
     fun enableAccessibilityService(instrumentation: Instrumentation) {
-        val serviceComponent = "$APP_PACKAGE/$APP_PACKAGE.service.AppLockAccessibilityService"
+        val appPackage = instrumentation.targetContext.packageName
+        val serviceComponent = "$appPackage/$APP_PACKAGE.service.AppLockAccessibilityService"
         runShellCommand(
             instrumentation,
-            "appops set $APP_PACKAGE ACCESS_RESTRICTED_SETTINGS allow"
+            "appops set $appPackage ACCESS_RESTRICTED_SETTINGS allow"
         )
         runShellCommand(
             instrumentation,
-            "appops set $APP_PACKAGE SYSTEM_ALERT_WINDOW allow"
+            "appops set $appPackage SYSTEM_ALERT_WINDOW allow"
         )
         runShellCommand(
             instrumentation,
@@ -61,7 +62,7 @@ object TestHelpers {
     fun resetAppState(app: AppLockApplication) = runBlocking {
         val current = app.repository.settingsFlow.first()
         current.instantUnlockedPackages.forEach { pkg ->
-            app.repository.toggleInstantLock(pkg, true)
+            app.repository.setAppAvailable(pkg, available = false)
         }
         current.timedLockedApps.keys.forEach { pkg ->
             app.repository.removeTimedRule(pkg)

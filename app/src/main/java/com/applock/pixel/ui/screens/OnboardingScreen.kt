@@ -46,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.applock.pixel.service.AppLockAccessibilityService
+import com.applock.pixel.ui.components.DevBadge
 import com.applock.pixel.ui.components.PatternLockView
 
 @Composable
@@ -90,11 +91,17 @@ fun OnboardingScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(
-                    text = "Настройка App Lock",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Настройка App Lock",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    DevBadge()
+                }
 
                 Text(
                     text = "Для работы блокировки на этом устройстве выполните 3 шага:",

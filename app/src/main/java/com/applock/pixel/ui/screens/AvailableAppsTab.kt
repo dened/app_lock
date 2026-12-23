@@ -35,20 +35,20 @@ import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.InstalledAppsLoader
 
 @Composable
-fun InstantLockTab(
+fun AvailableAppsTab(
     apps: List<InstalledAppInfo>,
     unlockedPackages: Set<String>,
     timedPackages: Set<String>,
     protectSystemSettings: Boolean = true,
-    onToggleLock: (String, Boolean) -> Unit
+    onToggleAvailable: (String, Boolean) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     val selectedPackages = remember(apps, unlockedPackages, timedPackages, protectSystemSettings) {
         apps.filter { app ->
             when {
-                app.packageName == "com.android.settings" -> protectSystemSettings
+                app.packageName == "com.android.settings" -> !protectSystemSettings
                 app.packageName in timedPackages -> false
-                else -> app.packageName !in unlockedPackages
+                else -> app.packageName in unlockedPackages
             }
         }
             .map { it.packageName }
@@ -60,7 +60,7 @@ fun InstantLockTab(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            text = "По умолчанию все приложения блокируются сразу. Выключите переключатель для исключений или настройте таймер.",
+            text = "По умолчанию все приложения заблокированы. Включите те, которые можно запускать без ограничений.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -80,10 +80,10 @@ fun InstantLockTab(
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(filtered, key = { it.packageName }) { app ->
                 val isTimed = app.packageName in timedPackages
-                val isLocked = when {
-                    app.packageName == "com.android.settings" -> protectSystemSettings
+                val isAvailable = when {
+                    app.packageName == "com.android.settings" -> !protectSystemSettings
                     isTimed -> false
-                    else -> app.packageName !in unlockedPackages
+                    else -> app.packageName in unlockedPackages
                 }
                 Row(
                     modifier = Modifier
@@ -106,7 +106,7 @@ fun InstantLockTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (isTimed) "По таймеру" else app.packageName,
+                                text = if (isTimed) "В списке ожидания" else app.packageName,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (isTimed) {
                                     MaterialTheme.colorScheme.primary
@@ -120,8 +120,8 @@ fun InstantLockTab(
                     }
 
                     Switch(
-                        checked = isLocked,
-                        onCheckedChange = { checked -> onToggleLock(app.packageName, checked) }
+                        checked = isAvailable,
+                        onCheckedChange = { checked -> onToggleAvailable(app.packageName, checked) }
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))

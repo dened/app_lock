@@ -1,61 +1,86 @@
 package com.applock.pixel.service
 
 /**
- * Tracks active foreground usage time per package in milliseconds.
+ * Tracks a single shared (global) usage timer in milliseconds.
+ *
+ * Once started by launching any waiting-list app, the timer keeps accumulating time
+ * regardless of app switches or minimizing all windows. It pauses only while the
+ * screen is off (without resetting) and resets only when a challenge is completed
+ * or the session is explicitly cleared.
+ *
  * Pure Kotlin for deterministic unit testing.
  */
 class UsageTimerManager {
 
-    private val accumulatedMs = mutableMapOf<String, Long>()
-    private var activePackage: String? = null
+    private var accumulatedMs: Long = 0L
+    private var isStarted: Boolean = false
+    private var isRunning: Boolean = false
     private var lastTickMs: Long = 0L
 
-    fun onForegroundAppChanged(packageName: String?, nowMs: Long) {
-        flushActive(nowMs)
-        activePackage = packageName
-        lastTickMs = nowMs
+    fun startIfNeeded(nowMs: Long) {
+        if (!isStarted) {
+            isStarted = true
+            isRunning = true
+            lastTickMs = nowMs
+        } else if (!isRunning) {
+            isRunning = true
+            lastTickMs = nowMs
+        } else {
+            flush(nowMs)
+        }
     }
 
     fun onScreenOff(nowMs: Long) {
-        flushActive(nowMs)
-        activePackage = null
+        if (!isRunning) return
+        flush(nowMs)
+        isRunning = false
+    }
+
+    fun onScreenOn(nowMs: Long) {
+        if (!isStarted || isRunning) return
+        isRunning = true
         lastTickMs = nowMs
     }
 
     /**
-     * Advances the timer for [activePackage] up to [nowMs] and returns true
-     * if accumulated usage has reached [limitMinutes].
+     * Advances the global timer up to [nowMs] (starting it if not yet started)
+     * and returns true if accumulated usage has reached [limitMinutes].
      */
-    fun tickAndCheckLimit(packageName: String, limitMinutes: Int, nowMs: Long): Boolean {
-        if (activePackage != packageName) {
-            onForegroundAppChanged(packageName, nowMs)
-        } else {
-            flushActive(nowMs)
-        }
+    fun tickAndCheckLimit(limitMinutes: Int, nowMs: Long): Boolean {
+        startIfNeeded(nowMs)
         val limitMs = limitMinutes.coerceAtLeast(1) * 60_000L
-        return (accumulatedMs[packageName] ?: 0L) >= limitMs
+        return accumulatedMs >= limitMs
     }
 
-    fun getAccumulatedMs(packageName: String): Long = accumulatedMs[packageName] ?: 0L
-
-    fun resetTimer(packageName: String, nowMs: Long) {
-        accumulatedMs[packageName] = 0L
-        if (activePackage == packageName) {
-            lastTickMs = nowMs
+    fun getAccumulatedMs(nowMs: Long? = null): Long {
+        if (nowMs != null) {
+            flush(nowMs)
         }
+        return accumulatedMs
+    }
+
+    fun isTimerStarted(): Boolean = isStarted
+
+    fun isTimerRunning(): Boolean = isRunning
+
+    fun resetTimer(nowMs: Long) {
+        accumulatedMs = 0L
+        isStarted = false
+        isRunning = false
+        lastTickMs = nowMs
     }
 
     fun clearAll() {
-        accumulatedMs.clear()
-        activePackage = null
+        accumulatedMs = 0L
+        isStarted = false
+        isRunning = false
         lastTickMs = 0L
     }
 
-    private fun flushActive(nowMs: Long) {
-        val pkg = activePackage ?: return
+    private fun flush(nowMs: Long) {
+        if (!isRunning) return
         if (nowMs > lastTickMs) {
-            val delta = nowMs - lastTickMs
-            accumulatedMs[pkg] = (accumulatedMs[pkg] ?: 0L) + delta
+            accumulatedMs += (nowMs - lastTickMs)
         }
         lastTickMs = nowMs
     }

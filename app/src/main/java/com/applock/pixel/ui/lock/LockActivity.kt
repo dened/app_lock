@@ -287,7 +287,7 @@ class LockActivity : FragmentActivity() {
                                                     )
                                                 )
                                             }
-                                            app.sessionManager.onChallengeCompleted(targetPackage)
+                                            app.sessionManager.onChallengeCompleted()
                                             scope.launch {
                                                 app.repository.clearPendingChallenge(targetPackage)
                                                 finish()
@@ -344,7 +344,7 @@ class LockActivity : FragmentActivity() {
                                             }
 
                                             app.sessionManager
-                                                .onChallengeCompleted(targetPackage)
+                                                .onChallengeCompleted()
 
                                             scope.launch {
                                                 app.repository.clearPendingChallenge(targetPackage)

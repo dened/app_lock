@@ -18,7 +18,7 @@ import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.MathSessionProblemRecord
 import com.applock.pixel.data.TimedAppRule
 import com.applock.pixel.ui.InstalledAppInfo
-import com.applock.pixel.ui.screens.InstantLockTab
+import com.applock.pixel.ui.screens.AvailableAppsTab
 import com.applock.pixel.ui.screens.StatsTab
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -66,29 +66,29 @@ class InstantLockAndStatsIntegrationTest {
     }
 
     @Test
-    fun instantLockTab_defaultAllowlistShowsAllLaunchableAppsLocked() {
+    fun availableAppsTab_defaultAllowlistShowsAllLaunchableAppsOff() {
         val apps = listOf(
             InstalledAppInfo("com.example.alpha", "Alpha", null),
             InstalledAppInfo("com.example.beta", "Beta", null)
         )
         composeRule.setContent {
             MaterialTheme {
-                InstantLockTab(
+                AvailableAppsTab(
                     apps = apps,
                     unlockedPackages = emptySet(),
                     timedPackages = emptySet(),
-                    onToggleLock = { _, _ -> }
+                    onToggleAvailable = { _, _ -> }
                 )
             }
         }
         composeRule.waitForIdle()
 
-        switchForApp("Alpha").assertIsOn()
-        switchForApp("Beta").assertIsOn()
+        switchForApp("Alpha").assertIsOff()
+        switchForApp("Beta").assertIsOff()
     }
 
     @Test
-    fun instantLockTab_unlockedAndTimedAppsShowSwitchOffAndTimedSubtitle() {
+    fun availableAppsTab_unlockedAppShowsOnAndTimedAppShowsOffWithSubtitle() {
         val apps = listOf(
             InstalledAppInfo("com.example.locked", "Locked App", null),
             InstalledAppInfo("com.example.unlocked", "Unlocked App", null),
@@ -96,93 +96,99 @@ class InstantLockAndStatsIntegrationTest {
         )
         composeRule.setContent {
             MaterialTheme {
-                InstantLockTab(
+                AvailableAppsTab(
                     apps = apps,
                     unlockedPackages = setOf("com.example.unlocked"),
                     timedPackages = setOf("com.example.timed"),
-                    onToggleLock = { _, _ -> }
+                    onToggleAvailable = { _, _ -> }
                 )
             }
         }
         composeRule.waitForIdle()
 
-        switchForApp("Locked App").assertIsOn()
-        switchForApp("Unlocked App").assertIsOff()
+        switchForApp("Locked App").assertIsOff()
+        switchForApp("Unlocked App").assertIsOn()
         switchForApp("Timed App").assertIsOff()
-        composeRule.onNodeWithText("По таймеру").assertIsDisplayed()
+        composeRule.onNodeWithText("В списке ожидания").assertIsDisplayed()
     }
 
     @Test
-    fun instantLockTab_settingsEntryReflectsProtectSystemSettingsTrue() {
+    fun availableAppsTab_settingsEntryReflectsProtectSystemSettingsTrue() {
         val apps = listOf(
             InstalledAppInfo(TestHelpers.TARGET_SETTINGS_PACKAGE, "Settings", null),
             InstalledAppInfo("com.example.other", "Other", null)
         )
         composeRule.setContent {
             MaterialTheme {
-                InstantLockTab(
+                AvailableAppsTab(
                     apps = apps,
                     unlockedPackages = setOf(TestHelpers.TARGET_SETTINGS_PACKAGE),
                     timedPackages = emptySet(),
                     protectSystemSettings = true,
-                    onToggleLock = { _, _ -> }
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        switchForApp("Settings").assertIsOn()
-        switchForApp("Other").assertIsOn()
-    }
-
-    @Test
-    fun instantLockTab_settingsEntryReflectsProtectSystemSettingsFalse() {
-        val apps = listOf(
-            InstalledAppInfo(TestHelpers.TARGET_SETTINGS_PACKAGE, "Settings", null),
-            InstalledAppInfo("com.example.other", "Other", null)
-        )
-        composeRule.setContent {
-            MaterialTheme {
-                InstantLockTab(
-                    apps = apps,
-                    unlockedPackages = emptySet(),
-                    timedPackages = emptySet(),
-                    protectSystemSettings = false,
-                    onToggleLock = { _, _ -> }
+                    onToggleAvailable = { _, _ -> }
                 )
             }
         }
         composeRule.waitForIdle()
 
         switchForApp("Settings").assertIsOff()
-        switchForApp("Other").assertIsOn()
+        switchForApp("Other").assertIsOff()
     }
 
     @Test
-    fun repository_toggleInstantLockPersistsAllowlistAndSystemSettings() = runBlocking {
+    fun availableAppsTab_settingsEntryReflectsProtectSystemSettingsFalse() {
+        val apps = listOf(
+            InstalledAppInfo(TestHelpers.TARGET_SETTINGS_PACKAGE, "Settings", null),
+            InstalledAppInfo("com.example.other", "Other", null)
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                AvailableAppsTab(
+                    apps = apps,
+                    unlockedPackages = emptySet(),
+                    timedPackages = emptySet(),
+                    protectSystemSettings = false,
+                    onToggleAvailable = { _, _ -> }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        switchForApp("Settings").assertIsOn()
+        switchForApp("Other").assertIsOff()
+    }
+
+    @Test
+    fun repository_setAppAvailablePersistsAllowlistAndSystemSettings() = runBlocking {
         val testPkg = "com.example.sample"
 
-        // Disabling instant lock adds package to allowlist (instantUnlockedPackages)
-        app.repository.toggleInstantLock(testPkg, enabled = false)
+        // Marking app available adds package to allowlist (instantUnlockedPackages) and clears timed rule
+        app.repository.setTimedRule(TimedAppRule(testPkg, intervalMinutes = 5))
+        app.repository.setAppAvailable(testPkg, available = true)
         var settings = app.repository.settingsFlow.first()
         assertTrue(testPkg in settings.instantUnlockedPackages)
+        assertFalse(testPkg in settings.timedLockedApps)
         assertFalse(settings.isInstantLocked(testPkg))
 
-        // Enabling instant lock removes package from allowlist
+        // Setting timed rule removes app from allowlist
         app.repository.setTimedRule(TimedAppRule(testPkg, intervalMinutes = 5))
-        app.repository.toggleInstantLock(testPkg, enabled = true)
         settings = app.repository.settingsFlow.first()
         assertFalse(testPkg in settings.instantUnlockedPackages)
-        assertFalse(testPkg in settings.timedLockedApps)
+        assertTrue(testPkg in settings.timedLockedApps)
+
+        // Marking app unavailable removes package from allowlist
+        app.repository.setAppAvailable(testPkg, available = false)
+        settings = app.repository.settingsFlow.first()
+        assertFalse(testPkg in settings.instantUnlockedPackages)
         assertTrue(settings.isInstantLocked(testPkg))
 
         // System settings toggles protectSystemSettings without entering allowlist
-        app.repository.toggleInstantLock(TestHelpers.TARGET_SETTINGS_PACKAGE, enabled = true)
+        app.repository.setAppAvailable(TestHelpers.TARGET_SETTINGS_PACKAGE, available = false)
         settings = app.repository.settingsFlow.first()
         assertTrue(settings.protectSystemSettings)
         assertFalse(TestHelpers.TARGET_SETTINGS_PACKAGE in settings.instantUnlockedPackages)
 
-        app.repository.toggleInstantLock(TestHelpers.TARGET_SETTINGS_PACKAGE, enabled = false)
+        app.repository.setAppAvailable(TestHelpers.TARGET_SETTINGS_PACKAGE, available = true)
         settings = app.repository.settingsFlow.first()
         assertFalse(settings.protectSystemSettings)
         assertFalse(TestHelpers.TARGET_SETTINGS_PACKAGE in settings.instantUnlockedPackages)

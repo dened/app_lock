@@ -13,7 +13,7 @@ import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.data.TimedAppRule
 import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.lock.MemoryChallengeScreen
-import com.applock.pixel.ui.screens.InstantLockTab
+import com.applock.pixel.ui.screens.AvailableAppsTab
 import com.applock.pixel.ui.screens.SettingsTab
 import com.applock.pixel.ui.screens.TimedLockTab
 import org.junit.Assert.assertEquals
@@ -38,7 +38,7 @@ class UiFixesVerificationTest {
     }
 
     @Test
-    fun instantLockTab_showsCheckedAppsFirst() {
+    fun availableAppsTab_showsCheckedAppsFirst() {
         val apps = listOf(
             InstalledAppInfo("com.alpha", "Alpha", null),
             InstalledAppInfo("com.beta", "Beta", null),
@@ -46,16 +46,16 @@ class UiFixesVerificationTest {
         )
         composeRule.setContent {
             MaterialTheme {
-                InstantLockTab(
+                AvailableAppsTab(
                     apps = apps,
-                    unlockedPackages = setOf("com.alpha", "com.beta"),
+                    unlockedPackages = setOf("com.gamma"),
                     timedPackages = emptySet(),
-                    onToggleLock = { _, _ -> }
+                    onToggleAvailable = { _, _ -> }
                 )
             }
         }
         composeRule.waitForIdle()
-        saveScreenshot("instant_lock_sorted")
+        saveScreenshot("available_apps_sorted")
 
         val gammaTop = composeRule.onNodeWithText("Gamma").fetchSemanticsNode().boundsInRoot.top
         val alphaTop = composeRule.onNodeWithText("Alpha").fetchSemanticsNode().boundsInRoot.top

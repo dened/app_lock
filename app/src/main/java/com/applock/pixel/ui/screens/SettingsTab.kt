@@ -35,8 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.applock.pixel.BuildConfig
 import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.domain.MathProblemType
+import com.applock.pixel.ui.components.DevBadge
 import com.applock.pixel.ui.components.PatternLockView
 import kotlin.math.roundToInt
 
@@ -285,6 +287,31 @@ fun SettingsTab(
                 ) {
                     Text("Изменить графический ключ")
                 }
+            }
+        }
+
+        // App info
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (BuildConfig.DEBUG) "App Lock DEV" else "App Lock",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${BuildConfig.APPLICATION_ID} • v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DevBadge()
             }
         }
     }

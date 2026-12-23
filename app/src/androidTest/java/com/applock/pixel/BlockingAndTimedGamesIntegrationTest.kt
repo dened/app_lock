@@ -50,7 +50,7 @@ class BlockingAndTimedGamesIntegrationTest {
     @Test
     fun instantLock_blocksTargetAppAndShowsPatternScreen() {
         runBlocking {
-            app.repository.toggleInstantLock(TestHelpers.TARGET_SETTINGS_PACKAGE, true)
+            app.repository.setAppAvailable(TestHelpers.TARGET_SETTINGS_PACKAGE, available = false)
         }
         Thread.sleep(500L)
 

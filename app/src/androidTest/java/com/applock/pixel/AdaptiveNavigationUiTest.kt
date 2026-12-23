@@ -44,7 +44,7 @@ class AdaptiveNavigationUiTest {
     private lateinit var rotationState: E2E.RotationState
     private var scenario: ActivityScenario<MainActivity>? = null
 
-    private val tabLabels = listOf("Сразу", "Таймер", "Статистика", "Настройки")
+    private val tabLabels = listOf("Доступные", "Таймер", "Статистика", "Настройки")
 
     @Before
     fun setUp() {

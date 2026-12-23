@@ -26,14 +26,19 @@ class LockSessionManager(
     }
 
     @Synchronized
-    fun onChallengeCompleted(packageName: String) {
-        usageTimer.resetTimer(packageName, elapsedRealtimeProvider())
+    fun onChallengeCompleted() {
+        usageTimer.resetTimer(elapsedRealtimeProvider())
     }
 
     @Synchronized
     fun onScreenOff() {
         unlockedInstantPackages.clear()
         usageTimer.onScreenOff(elapsedRealtimeProvider())
+    }
+
+    @Synchronized
+    fun onScreenOn() {
+        usageTimer.onScreenOn(elapsedRealtimeProvider())
     }
 
     @Synchronized

@@ -33,15 +33,21 @@ class AppLockAccessibilityService : AccessibilityService() {
     private lateinit var packageTracker: ForegroundPackageTracker
     private var timerJob: Job? = null
 
-    private val screenOffReceiver = object : BroadcastReceiver() {
+    private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                val app = application as AppLockApplication
-                app.sessionManager.onScreenOff()
-                if (::packageTracker.isInitialized) {
-                    packageTracker.onScreenOff()
+            val app = application as AppLockApplication
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    app.sessionManager.onScreenOff()
+                    if (::packageTracker.isInitialized) {
+                        packageTracker.onScreenOff()
+                    }
+                    timerJob?.cancel()
                 }
-                timerJob?.cancel()
+
+                Intent.ACTION_SCREEN_ON -> {
+                    app.sessionManager.onScreenOn()
+                }
             }
         }
     }
@@ -51,7 +57,11 @@ class AppLockAccessibilityService : AccessibilityService() {
         packageTracker = ForegroundPackageTracker(packageName)
         val app = application as AppLockApplication
 
-        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        val screenFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        registerReceiver(screenStateReceiver, screenFilter)
         AppDiagnostics.setKey("a11y_connected", true)
         AppDiagnostics.logEvent(
             "a11y_service_connected",
@@ -134,15 +144,11 @@ class AppLockAccessibilityService : AccessibilityService() {
             }
 
             ForegroundPackageTracker.Resolution.SelfInForeground -> {
-                app.sessionManager.usageTimer
-                    .onForegroundAppChanged(null, app.sessionManager.elapsedRealtimeProvider())
                 timerJob?.cancel()
                 return
             }
 
             is ForegroundPackageTracker.Resolution.Launcher -> {
-                app.sessionManager.usageTimer
-                    .onForegroundAppChanged(null, app.sessionManager.elapsedRealtimeProvider())
                 app.sessionManager.onActivePackageChanged(resolution.packageName)
                 timerJob?.cancel()
                 return
@@ -167,7 +173,6 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         if (!settings.lockingEnabled) {
             timerJob?.cancel()
-            session.usageTimer.onForegroundAppChanged(null, session.elapsedRealtimeProvider())
             return
         }
 
@@ -178,7 +183,6 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         if (isInstantLocked && settings.patternHash != null) {
             timerJob?.cancel()
-            session.usageTimer.onForegroundAppChanged(null, session.elapsedRealtimeProvider())
             if (!session.isInstantUnlocked(pkg)) {
                 Log.d(TAG, "Launching instant lock for $pkg")
                 launchLockScreen(
@@ -198,7 +202,6 @@ class AppLockAccessibilityService : AccessibilityService() {
             val existingPending = pendingChallenges[pkg]
             if (existingPending != null && existingPending.challengeType in allowedTypes) {
                 timerJob?.cancel()
-                session.usageTimer.onForegroundAppChanged(null, session.elapsedRealtimeProvider())
                 Log.d(TAG, "Resuming pending challenge for $pkg (${existingPending.challengeType})")
                 launchLockScreen(
                     targetPackage = pkg,
@@ -207,13 +210,46 @@ class AppLockAccessibilityService : AccessibilityService() {
                 )
                 return
             }
-            Log.d(TAG, "Starting timed monitor for $pkg (${timedRule.intervalMinutes} min)")
             val now = session.elapsedRealtimeProvider()
-            session.usageTimer.onForegroundAppChanged(pkg, now)
+            session.usageTimer.startIfNeeded(now)
+            if (session.usageTimer.tickAndCheckLimit(timedRule.intervalMinutes, now)) {
+                timerJob?.cancel()
+                triggerTimedChallenge(pkg, timedRule.intervalMinutes, allowedTypes)
+                return
+            }
+            Log.d(TAG, "Starting timed monitor for $pkg (${timedRule.intervalMinutes} min)")
             startTimedMonitor(pkg, timedRule.intervalMinutes, allowedTypes)
         } else {
             timerJob?.cancel()
-            session.usageTimer.onForegroundAppChanged(null, session.elapsedRealtimeProvider())
+        }
+    }
+
+    private fun triggerTimedChallenge(
+        pkg: String,
+        intervalMinutes: Int,
+        challengeTypes: Set<ChallengeType>
+    ) {
+        val app = application as AppLockApplication
+        val totalMs = app.sessionManager.usageTimer.getAccumulatedMs()
+        Log.d(TAG, "Timed limit reached for $pkg, launching challenge")
+        AppDiagnostics.logEvent(
+            "timed_limit_reached",
+            mapOf(
+                "target_pkg" to pkg,
+                "interval_min" to intervalMinutes,
+                "accumulated_ms" to totalMs
+            )
+        )
+        serviceScope.launch {
+            val chosenChallenge = app.repository.getOrCreatePendingChallengeType(
+                packageName = pkg,
+                allowedTypes = challengeTypes
+            )
+            launchLockScreen(
+                targetPackage = pkg,
+                mode = LockActivity.MODE_CHALLENGE,
+                challengeType = chosenChallenge
+            )
         }
     }
 
@@ -224,7 +260,7 @@ class AppLockAccessibilityService : AccessibilityService() {
     ) {
         timerJob?.cancel()
         val app = application as AppLockApplication
-        val startAccumulatedMs = app.sessionManager.usageTimer.getAccumulatedMs(pkg)
+        val startAccumulatedMs = app.sessionManager.usageTimer.getAccumulatedMs()
         AppDiagnostics.logEvent(
             "timed_monitor_started",
             mapOf(
@@ -239,31 +275,12 @@ class AppLockAccessibilityService : AccessibilityService() {
                 while (isActive && packageTracker.currentForegroundPackage == pkg) {
                     val now = app.sessionManager.elapsedRealtimeProvider()
                     val reached = app.sessionManager.usageTimer.tickAndCheckLimit(
-                        packageName = pkg,
                         limitMinutes = intervalMinutes,
                         nowMs = now
                     )
                     if (reached) {
                         limitReached = true
-                        val totalMs = app.sessionManager.usageTimer.getAccumulatedMs(pkg)
-                        Log.d(TAG, "Timed limit reached for $pkg, launching challenge")
-                        AppDiagnostics.logEvent(
-                            "timed_limit_reached",
-                            mapOf(
-                                "target_pkg" to pkg,
-                                "interval_min" to intervalMinutes,
-                                "accumulated_ms" to totalMs
-                            )
-                        )
-                        val chosenChallenge = app.repository.getOrCreatePendingChallengeType(
-                            packageName = pkg,
-                            allowedTypes = challengeTypes
-                        )
-                        launchLockScreen(
-                            targetPackage = pkg,
-                            mode = LockActivity.MODE_CHALLENGE,
-                            challengeType = chosenChallenge
-                        )
+                        triggerTimedChallenge(pkg, intervalMinutes, challengeTypes)
                         break
                     }
                     delay(1_000L)
@@ -275,7 +292,7 @@ class AppLockAccessibilityService : AccessibilityService() {
                         mapOf(
                             "target_pkg" to pkg,
                             "new_fg_pkg" to (packageTracker.currentForegroundPackage ?: "null"),
-                            "accumulated_ms" to app.sessionManager.usageTimer.getAccumulatedMs(pkg)
+                            "accumulated_ms" to app.sessionManager.usageTimer.getAccumulatedMs()
                         )
                     )
                 }
@@ -393,7 +410,7 @@ class AppLockAccessibilityService : AccessibilityService() {
         super.onDestroy()
         AppDiagnostics.setKey("a11y_connected", false)
         AppDiagnostics.logEvent("a11y_service_destroyed")
-        runCatching { unregisterReceiver(screenOffReceiver) }
+        runCatching { unregisterReceiver(screenStateReceiver) }
         serviceScope.cancel()
     }
 
