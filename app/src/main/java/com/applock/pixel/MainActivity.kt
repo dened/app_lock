@@ -194,6 +194,7 @@ private fun MainContent(
     var showClearStatsDialog by rememberSaveable { mutableStateOf(false) }
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     val challengeSessions by app.repository.challengeSessionsFlow.collectAsState(initial = emptyList())
+    val taskRecords by app.repository.challengeTaskRecordsFlow.collectAsState(initial = emptyList())
     val mathProgress by app.repository.mathProgressFlow.collectAsState(initial = emptyMap())
 
     LaunchedEffect(Unit) {
@@ -236,7 +237,7 @@ private fun MainContent(
                         },
                         actions = {
                             if (selectedTab == MainTab.STATS.ordinal &&
-                                (challengeSessions.isNotEmpty() || mathProgress.isNotEmpty())
+                                (challengeSessions.isNotEmpty() || taskRecords.isNotEmpty() || mathProgress.isNotEmpty())
                             ) {
                                 IconButton(onClick = { showClearStatsDialog = true }) {
                                     Icon(
@@ -311,7 +312,9 @@ private fun MainContent(
                                         scope.launch { app.repository.clearStatistics() }
                                     },
                                     showClearDialog = showClearStatsDialog,
-                                    onDismissClearDialog = { showClearStatsDialog = false }
+                                    onDismissClearDialog = { showClearStatsDialog = false },
+                                    taskRecords = taskRecords,
+                                    onRequestClearDialog = { showClearStatsDialog = true }
                                 )
 
                                 else -> SettingsTab(

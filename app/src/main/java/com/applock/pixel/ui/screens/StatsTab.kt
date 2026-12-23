@@ -1,6 +1,8 @@
 package com.applock.pixel.ui.screens
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,19 +27,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -53,7 +61,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,7 +76,14 @@ import com.applock.pixel.data.ChallengeRegistry
 import com.applock.pixel.data.ChallengeSessionRecord
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.MathFactProgress
+import com.applock.pixel.data.db.ChallengeTaskRecordEntity
+import com.applock.pixel.domain.ConfusionPair
+import com.applock.pixel.domain.StatsAnalytics
+import com.applock.pixel.domain.StatsExporter
 import com.applock.pixel.domain.StatsFormatter
+import com.applock.pixel.domain.StatsPeriod
+import com.applock.pixel.domain.WeeklyStatsPoint
+import kotlin.math.roundToInt
 
 private enum class FactSortMode(val label: String) {
     HARDEST("Сложные сначала"),
@@ -76,29 +98,38 @@ fun StatsTab(
     mathProgress: Map<String, MathFactProgress>,
     onClearStatistics: () -> Unit,
     showClearDialog: Boolean,
-    onDismissClearDialog: () -> Unit
+    onDismissClearDialog: () -> Unit,
+    taskRecords: List<ChallengeTaskRecordEntity> = emptyList(),
+    onRequestClearDialog: () -> Unit = {}
 ) {
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
+    var localShowClearDialog by rememberSaveable { mutableStateOf(false) }
 
-    if (showClearDialog) {
+    val effectiveShowClearDialog = showClearDialog || localShowClearDialog
+    val dismissClearDialog = {
+        localShowClearDialog = false
+        onDismissClearDialog()
+    }
+
+    if (effectiveShowClearDialog) {
         AlertDialog(
-            onDismissRequest = onDismissClearDialog,
+            onDismissRequest = dismissClearDialog,
             title = { Text("Очистить статистику?") },
             text = {
-                Text("Будут удалены вся история запусков миниигр и статистика по математическим примерам.")
+                Text("Будут удалены вся история запусков миниигр, записи заданий и статистика по математическим примерам.")
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         onClearStatistics()
-                        onDismissClearDialog()
+                        dismissClearDialog()
                     }
                 ) {
                     Text("Очистить", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismissClearDialog) {
+                TextButton(onClick = dismissClearDialog) {
                     Text("Отмена")
                 }
             }
@@ -117,11 +148,24 @@ fun StatsTab(
                 onClick = { selectedSubTab = 1 },
                 text = { Text("Примеры (${mathProgress.size})") }
             )
+            Tab(
+                selected = selectedSubTab == 2,
+                onClick = { selectedSubTab = 2 },
+                text = { Text("Аналитика") }
+            )
         }
 
         when (selectedSubTab) {
             0 -> ChallengeHistoryList(sessions = sessions)
-            else -> MathFactsStatsList(mathProgress = mathProgress)
+            1 -> MathFactsStatsList(mathProgress = mathProgress)
+            else -> AnalyticsSection(
+                sessions = sessions,
+                taskRecords = taskRecords,
+                onRequestClear = {
+                    localShowClearDialog = true
+                    onRequestClearDialog()
+                }
+            )
         }
     }
 }
@@ -548,6 +592,575 @@ private fun MathFactStatCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AnalyticsSection(
+    sessions: List<ChallengeSessionRecord>,
+    taskRecords: List<ChallengeTaskRecordEntity>,
+    onRequestClear: () -> Unit
+) {
+    val context = LocalContext.current
+    val playableGames = remember { ChallengeRegistry.playable }
+    var selectedPeriodName by rememberSaveable { mutableStateOf(StatsPeriod.DAYS_7.name) }
+    var selectedGameName by rememberSaveable {
+        mutableStateOf(playableGames.firstOrNull()?.name ?: ChallengeType.MATH.name)
+    }
+    var selectedDifficultyLevel by rememberSaveable { mutableStateOf<Int?>(null) }
+    var selectedTaskType by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val selectedPeriod = remember(selectedPeriodName) {
+        runCatching { StatsPeriod.valueOf(selectedPeriodName) }.getOrDefault(StatsPeriod.DAYS_7)
+    }
+    val selectedGame = remember(selectedGameName) {
+        runCatching { ChallengeType.valueOf(selectedGameName) }.getOrDefault(ChallengeType.MATH)
+    }
+
+    val nowMs = remember(sessions, taskRecords, selectedPeriod, selectedGame) {
+        System.currentTimeMillis()
+    }
+
+    val availableLevels = remember(selectedGame, selectedPeriod, taskRecords, nowMs) {
+        StatsAnalytics.availableDifficultyLevels(
+            challengeType = selectedGame,
+            period = selectedPeriod,
+            tasks = taskRecords,
+            nowMs = nowMs
+        )
+    }
+    val availableTaskTypes = remember(selectedGame, selectedPeriod, taskRecords, nowMs) {
+        StatsAnalytics.availableTaskTypes(
+            challengeType = selectedGame,
+            period = selectedPeriod,
+            tasks = taskRecords,
+            nowMs = nowMs
+        )
+    }
+
+    val effectiveLevel = selectedDifficultyLevel?.takeIf { it in availableLevels }
+    val effectiveTaskType = selectedTaskType?.takeIf { it in availableTaskTypes }
+
+    val summary = remember(
+        selectedGame,
+        selectedPeriod,
+        taskRecords,
+        sessions,
+        nowMs,
+        effectiveLevel,
+        effectiveTaskType
+    ) {
+        StatsAnalytics.calculate(
+            challengeType = selectedGame,
+            period = selectedPeriod,
+            tasks = taskRecords,
+            sessions = sessions,
+            nowMs = nowMs,
+            difficultyLevel = effectiveLevel,
+            taskType = effectiveTaskType
+        )
+    }
+
+    val shareCsv = {
+        val csv = StatsExporter.exportAllToCsv(tasks = taskRecords, sessions = sessions)
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_SUBJECT, "app_lock_stats.csv")
+            putExtra(Intent.EXTRA_TEXT, csv)
+        }
+        val chooser = Intent.createChooser(sendIntent, "Экспорт CSV")
+        runCatching { context.startActivity(chooser) }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatsPeriod.entries.forEach { period ->
+                    FilterChip(
+                        selected = selectedPeriod == period,
+                        onClick = { selectedPeriodName = period.name },
+                        label = { Text(period.label) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                playableGames.forEach { game ->
+                    FilterChip(
+                        selected = selectedGame == game,
+                        onClick = {
+                            selectedGameName = game.name
+                            selectedDifficultyLevel = null
+                            selectedTaskType = null
+                        },
+                        label = { Text(ChallengeRegistry.displayName(game)) }
+                    )
+                }
+            }
+        }
+
+        if (availableLevels.size > 1 || effectiveLevel != null) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = effectiveLevel == null,
+                        onClick = { selectedDifficultyLevel = null },
+                        label = { Text("Все уровни") }
+                    )
+                    availableLevels.forEach { level ->
+                        FilterChip(
+                            selected = effectiveLevel == level,
+                            onClick = { selectedDifficultyLevel = level },
+                            label = { Text("Уровень $level") }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (availableTaskTypes.size > 1 || effectiveTaskType != null) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = effectiveTaskType == null,
+                        onClick = { selectedTaskType = null },
+                        label = { Text("Все типы") }
+                    )
+                    availableTaskTypes.forEach { type ->
+                        FilterChip(
+                            selected = effectiveTaskType == type,
+                            onClick = { selectedTaskType = type },
+                            label = { Text(type) }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (summary.shouldSuggestSimplify) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Подсказка родителю",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = "Более 30% последних заданий брошены или похожи на угадывание. Игру стоит упростить.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MetricCard(
+                        title = "Точность (1-я попытка)",
+                        value = formatPercent(summary.firstTryAccuracy),
+                        subtitle = if (summary.completedTasks > 0) {
+                            "Заданий: ${summary.completedTasks}"
+                        } else {
+                            "Нет ответов"
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricCard(
+                        title = "Достигнутый уровень",
+                        value = summary.achievedLevel?.toString() ?: "—",
+                        subtitle = "≥80% на ≥10 заданиях",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MetricCard(
+                        title = "Медианное время ответа",
+                        value = formatResponseTime(summary.medianResponseMs),
+                        subtitle = "По завершённым",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricCard(
+                        title = "До разблокировки",
+                        value = summary.avgUnlockTimeMs?.let { StatsFormatter.formatDuration(it) } ?: "—",
+                        subtitle = "Среднее время",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MetricCard(
+                        title = "Угадывания",
+                        value = if (summary.totalTasks > 0) formatPercent(summary.guessRate) else "—",
+                        subtitle = "Ответ быстрее порога",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricCard(
+                        title = "Брошенные",
+                        value = if (summary.totalTasks > 0) formatPercent(summary.abandonedRate) else "—",
+                        subtitle = "Уход без ответа",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        item {
+            WeeklyStatsChartCard(points = summary.weeklyPoints)
+        }
+
+        item {
+            ConfusionPairsCard(pairs = summary.confusionPairs)
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { shareCsv() },
+                    enabled = taskRecords.isNotEmpty() || sessions.isNotEmpty(),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Экспорт CSV")
+                }
+
+                OutlinedButton(
+                    onClick = onRequestClear,
+                    enabled = taskRecords.isNotEmpty() || sessions.isNotEmpty(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Очистить")
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun MetricCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeeklyStatsChartCard(points: List<WeeklyStatsPoint>) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Точность и уровень по неделям",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+
+            if (points.isEmpty()) {
+                Text(
+                    text = "Недостаточно данных для графика.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+                return@Column
+            }
+
+            val accuracyColor = MaterialTheme.colorScheme.primary
+            val levelColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+            val gridColor = MaterialTheme.colorScheme.outlineVariant
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LegendItem(color = accuracyColor, label = "Точность (%)")
+                LegendItem(color = levelColor, label = "Макс. уровень")
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val maxObservedLevel = remember(points) {
+                points.mapNotNull { it.maxLevel }.maxOrNull()?.coerceAtLeast(1) ?: 1
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+            ) {
+                val width = size.width
+                val height = size.height
+                val topPad = 12.dp.toPx()
+                val bottomPad = 8.dp.toPx()
+                val chartHeight = (height - topPad - bottomPad).coerceAtLeast(1f)
+
+                listOf(0f, 0.5f, 1f).forEach { fraction ->
+                    val y = topPad + chartHeight * (1f - fraction)
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(width, y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+
+                val slotWidth = width / points.size.coerceAtLeast(1)
+                val barWidth = (slotWidth * 0.42f).coerceAtMost(28.dp.toPx())
+
+                points.forEachIndexed { index, point ->
+                    val centerX = slotWidth * index + slotWidth / 2f
+                    val level = point.maxLevel
+                    if (level != null && level > 0) {
+                        val levelFraction = (level.toFloat() / maxObservedLevel.toFloat()).coerceIn(0f, 1f)
+                        val barHeight = chartHeight * levelFraction
+                        drawRoundRect(
+                            color = levelColor,
+                            topLeft = Offset(centerX - barWidth / 2f, topPad + chartHeight - barHeight),
+                            size = Size(barWidth, barHeight),
+                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                        )
+                    }
+                }
+
+                val linePath = Path()
+                var hasPrevious = false
+                points.forEachIndexed { index, point ->
+                    val acc = point.accuracy ?: return@forEachIndexed
+                    val x = slotWidth * index + slotWidth / 2f
+                    val y = topPad + chartHeight * (1f - acc.coerceIn(0f, 1f))
+                    if (!hasPrevious) {
+                        linePath.moveTo(x, y)
+                        hasPrevious = true
+                    } else {
+                        linePath.lineTo(x, y)
+                    }
+                }
+                if (hasPrevious) {
+                    drawPath(
+                        path = linePath,
+                        color = accuracyColor,
+                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+
+                points.forEachIndexed { index, point ->
+                    val acc = point.accuracy ?: return@forEachIndexed
+                    val x = slotWidth * index + slotWidth / 2f
+                    val y = topPad + chartHeight * (1f - acc.coerceIn(0f, 1f))
+                    drawCircle(
+                        color = accuracyColor,
+                        radius = 4.dp.toPx(),
+                        center = Offset(x, y)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                points.forEach { point ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = point.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        val levelLabel = point.maxLevel?.let { "ур.$it" } ?: "—"
+                        val accLabel = point.accuracy?.let { "${(it * 100).roundToInt()}%" } ?: "—"
+                        Text(
+                            text = "$accLabel · $levelLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendItem(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun ConfusionPairsCard(pairs: List<ConfusionPair>) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Частые ошибки",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            if (pairs.isEmpty()) {
+                Text(
+                    text = "Повторяющихся ошибок пока нет.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pairs.forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "«${pair.selected}» вместо «${pair.expected}»",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "×${pair.count}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatPercent(value: Float?): String {
+    if (value == null) return "—"
+    return "${(value * 100f).roundToInt()}%"
+}
+
+private fun formatResponseTime(responseMs: Long?): String {
+    if (responseMs == null) return "—"
+    return if (responseMs < 10_000L) {
+        val tenths = (responseMs / 100L) / 10.0
+        "$tenths с"
+    } else {
+        StatsFormatter.formatDuration(responseMs)
     }
 }
 
