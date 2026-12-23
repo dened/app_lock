@@ -58,6 +58,7 @@ data class AppLockSettings(
     val memoryRows: Int = 6,
     val whatChangedSettings: WhatChangedSettings = WhatChangedSettings(),
     val musicalAnimalsSettings: MusicalAnimalsSettings = MusicalAnimalsSettings(),
+    val whatSoundedSettings: WhatSoundedSettings = WhatSoundedSettings(),
     val protectSystemSettings: Boolean = true,
     val onboardingCompleted: Boolean = false
 ) {
@@ -117,6 +118,7 @@ class AppLockRepository(private val context: Context) {
 
         val WHAT_CHANGED_SETTINGS_JSON = stringPreferencesKey("what_changed_settings_json")
         val MUSICAL_ANIMALS_SETTINGS_JSON = stringPreferencesKey("musical_animals_settings_json")
+        val WHAT_SOUNDED_SETTINGS_JSON = stringPreferencesKey("what_sounded_settings_json")
 
         val PROTECT_SETTINGS = booleanPreferencesKey("protect_system_settings")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -153,6 +155,7 @@ class AppLockRepository(private val context: Context) {
                 memoryRows = (prefs[Keys.MEMORY_ROWS] ?: 6).coerceIn(2, 8),
                 whatChangedSettings = decodeWhatChangedSettings(prefs[Keys.WHAT_CHANGED_SETTINGS_JSON]),
                 musicalAnimalsSettings = decodeMusicalAnimalsSettings(prefs[Keys.MUSICAL_ANIMALS_SETTINGS_JSON]),
+                whatSoundedSettings = decodeWhatSoundedSettings(prefs[Keys.WHAT_SOUNDED_SETTINGS_JSON]),
                 protectSystemSettings = prefs[Keys.PROTECT_SETTINGS] ?: true,
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
             )
@@ -663,6 +666,32 @@ class AppLockRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateWhatSoundedSettings(settings: WhatSoundedSettings) {
+        val safe = settings.sanitized()
+        context.dataStore.edit { prefs ->
+            prefs[Keys.WHAT_SOUNDED_SETTINGS_JSON] = json.encodeToString(safe)
+        }
+    }
+
+    suspend fun updateWhatSoundedLevel(newLevel: Int, changedAt: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { prefs ->
+            val current = decodeWhatSoundedSettings(prefs[Keys.WHAT_SOUNDED_SETTINGS_JSON])
+            val safe = current.copy(
+                currentLevel = newLevel.coerceIn(WhatSoundedSettings.MIN_LEVEL, current.maxLevel),
+                difficultyChangedAt = changedAt
+            ).sanitized()
+            prefs[Keys.WHAT_SOUNDED_SETTINGS_JSON] = json.encodeToString(safe)
+        }
+    }
+
+    suspend fun markWhatSoundedHintShown() {
+        context.dataStore.edit { prefs ->
+            val current = decodeWhatSoundedSettings(prefs[Keys.WHAT_SOUNDED_SETTINGS_JSON])
+            if (current.hintShown) return@edit
+            prefs[Keys.WHAT_SOUNDED_SETTINGS_JSON] = json.encodeToString(current.copy(hintShown = true))
+        }
+    }
+
     suspend fun setProtectSystemSettings(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.PROTECT_SETTINGS] = enabled
@@ -705,6 +734,14 @@ class AppLockRepository(private val context: Context) {
         return runCatching {
             json.decodeFromString<MusicalAnimalsSettings>(raw).sanitized()
         }.getOrDefault(MusicalAnimalsSettings())
+    }
+
+    private fun decodeWhatSoundedSettings(raw: String?): WhatSoundedSettings {
+        if (raw.isNullOrBlank()) return WhatSoundedSettings()
+
+        return runCatching {
+            json.decodeFromString<WhatSoundedSettings>(raw).sanitized()
+        }.getOrDefault(WhatSoundedSettings())
     }
 
     private fun decodeMathProgress(

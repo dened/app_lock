@@ -31,12 +31,17 @@ import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.ChallengeSessionRecord
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.MathSessionProblemRecord
+import com.applock.pixel.data.WhatSoundedSettings
 import com.applock.pixel.data.db.ChallengeTaskRecordEntity
+import com.applock.pixel.domain.AdaptiveDifficultyEngine
 import com.applock.pixel.domain.MusicalAnimalsEngine
+import com.applock.pixel.domain.TaskOutcome
 import com.applock.pixel.domain.WhatChangedEngine
 import com.applock.pixel.domain.WhatChangedTaskType
+import com.applock.pixel.domain.WhatSoundedEngine
 import com.applock.pixel.ui.audio.SoundPoolAudioPlayer
 import com.applock.pixel.ui.lock.components.jsonSaver
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class LockActivity : FragmentActivity() {
@@ -53,6 +58,8 @@ class LockActivity : FragmentActivity() {
     private var activeWhatChangedDifficultyJson: String? = null
     private var activeMusicalAnimalsDifficultyJson: String? = null
     private var activeMusicalAnimalsLevel: Int? = null
+    private var activeWhatSoundedDifficultyJson: String? = null
+    private var activeWhatSoundedLevel: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -551,7 +558,141 @@ class LockActivity : FragmentActivity() {
                                     )
                                 }
 
-                                ChallengeType.WHAT_SOUNDED -> Unit
+                                ChallengeType.WHAT_SOUNDED -> {
+                                    val wsSettings = settings.whatSoundedSettings.sanitized()
+                                    val savedWs = WhatSoundedEngine.decodeState(
+                                        pendingChallenge?.statePayloadJson
+                                    )?.takeIf {
+                                        WhatSoundedEngine.matchesSettings(it, wsSettings) && !it.isCompleted
+                                    }
+                                    val audioPlayer = remember(this@LockActivity) {
+                                        SoundPoolAudioPlayer(this@LockActivity)
+                                    }
+                                    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                                    DisposableEffect(lifecycleOwner, audioPlayer) {
+                                        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                                            when (event) {
+                                                androidx.lifecycle.Lifecycle.Event.ON_STOP -> audioPlayer.stopAll()
+                                                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> audioPlayer.refreshMutedState()
+                                                else -> Unit
+                                            }
+                                        }
+                                        lifecycleOwner.lifecycle.addObserver(observer)
+                                        onDispose {
+                                            lifecycleOwner.lifecycle.removeObserver(observer)
+                                            audioPlayer.release()
+                                        }
+                                    }
+                                    WhatSoundedChallengeScreen(
+                                        settings = wsSettings,
+                                        audioPlayer = audioPlayer,
+                                        initialGameState = savedWs,
+                                        onGameStateChanged = { gameState ->
+                                            activeWhatSoundedLevel = gameState.level
+                                            activeWhatSoundedDifficultyJson =
+                                                WhatSoundedEngine.difficultyParamsJson(gameState)
+                                            if (targetPackage.isNotBlank()) {
+                                                app.applicationScope.launch {
+                                                    app.repository.savePendingChallengeState(
+                                                        packageName = targetPackage,
+                                                        challengeType = ChallengeType.WHAT_SOUNDED,
+                                                        statePayloadJson = WhatSoundedEngine.encodeState(gameState)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onHintDismissed = {
+                                            app.applicationScope.launch {
+                                                app.repository.markWhatSoundedHintShown()
+                                            }
+                                        },
+                                        onTaskRecorded = { event ->
+                                            app.applicationScope.launch {
+                                                val recordedAt = System.currentTimeMillis()
+                                                app.repository.recordChallengeTask(
+                                                    ChallengeTaskRecordEntity(
+                                                        sessionId = sessionStartedAt,
+                                                        challengeType = ChallengeType.WHAT_SOUNDED.name,
+                                                        difficultyLevel = event.difficultyLevel,
+                                                        difficultyParamsJson = event.difficultyParamsJson,
+                                                        isCorrect = event.isCorrect,
+                                                        firstTry = event.firstTry,
+                                                        isAbandoned = false,
+                                                        isGuess = event.isGuess,
+                                                        firstTapMs = event.firstTapMs,
+                                                        responseMs = event.responseMs,
+                                                        replayCount = event.replayCount,
+                                                        confusionExpected = event.confusionExpected,
+                                                        confusionSelected = event.confusionSelected,
+                                                        createdAt = recordedAt
+                                                    )
+                                                )
+                                                if (wsSettings.autoDifficulty) {
+                                                    val recentEntities = app.repository
+                                                        .observeLastCompletedTasksForGameAndLevel(
+                                                            challengeType = ChallengeType.WHAT_SOUNDED,
+                                                            difficultyLevel = event.difficultyLevel,
+                                                            sinceMs = wsSettings.difficultyChangedAt,
+                                                            limit = AdaptiveDifficultyEngine.WINDOW_SIZE
+                                                        )
+                                                        .first()
+                                                    val outcomes = recentEntities
+                                                        .sortedBy { it.createdAt }
+                                                        .map { entity ->
+                                                            TaskOutcome(
+                                                                isCorrect = entity.isCorrect,
+                                                                isAbandoned = entity.isAbandoned,
+                                                                isGuess = entity.isGuess,
+                                                                createdAt = entity.createdAt
+                                                            )
+                                                        }
+                                                    val decision = AdaptiveDifficultyEngine.evaluate(
+                                                        currentLevel = event.difficultyLevel,
+                                                        minLevel = WhatSoundedSettings.MIN_LEVEL,
+                                                        maxLevel = wsSettings.maxLevel,
+                                                        recentTasks = outcomes,
+                                                        difficultyChangedAt = wsSettings.difficultyChangedAt
+                                                    )
+                                                    if (decision.levelChanged) {
+                                                        app.repository.updateWhatSoundedLevel(
+                                                            newLevel = decision.nextLevel,
+                                                            changedAt = recordedAt
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onCompleted = {
+                                            if (finishStarted) return@WhatSoundedChallengeScreen
+                                            finishStarted = true
+                                            val completedAt = System.currentTimeMillis()
+                                            AppDiagnostics.logEvent(
+                                                "lock_unlocked",
+                                                mapOf(
+                                                    "target_pkg" to targetPackage,
+                                                    "lock_mode" to lockMode,
+                                                    "method" to "what_sounded"
+                                                )
+                                            )
+                                            app.applicationScope.launch {
+                                                app.repository.recordChallengeSession(
+                                                    ChallengeSessionRecord(
+                                                        packageName = targetPackage,
+                                                        appLabel = statsAppLabel,
+                                                        challengeType = ChallengeType.WHAT_SOUNDED,
+                                                        startedAt = sessionStartedAt,
+                                                        completedAt = completedAt
+                                                    )
+                                                )
+                                            }
+                                            app.sessionManager.onChallengeCompleted()
+                                            scope.launch {
+                                                app.repository.clearPendingChallenge(targetPackage)
+                                                finish()
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
 
@@ -624,6 +765,8 @@ class LockActivity : FragmentActivity() {
             val wcDifficultyJson = activeWhatChangedDifficultyJson
             val maDifficultyJson = activeMusicalAnimalsDifficultyJson
             val maLevel = activeMusicalAnimalsLevel
+            val wsDifficultyJson = activeWhatSoundedDifficultyJson
+            val wsLevel = activeWhatSoundedLevel
             app.applicationScope.launch {
                 if (type == ChallengeType.WHAT_CHANGED) {
                     app.repository.recordChallengeTask(
@@ -645,6 +788,19 @@ class LockActivity : FragmentActivity() {
                             challengeType = ChallengeType.MUSICAL_ANIMALS.name,
                             difficultyLevel = maLevel,
                             difficultyParamsJson = maDifficultyJson,
+                            isCorrect = false,
+                            firstTry = false,
+                            isAbandoned = true,
+                            createdAt = now
+                        )
+                    )
+                } else if (type == ChallengeType.WHAT_SOUNDED) {
+                    app.repository.recordChallengeTask(
+                        ChallengeTaskRecordEntity(
+                            sessionId = startedAt,
+                            challengeType = ChallengeType.WHAT_SOUNDED.name,
+                            difficultyLevel = wsLevel,
+                            difficultyParamsJson = wsDifficultyJson,
                             isCorrect = false,
                             firstTry = false,
                             isAbandoned = true,

@@ -380,6 +380,20 @@ private fun MainContent(
                                                 putExtra("extra_challenge_type", ChallengeType.MUSICAL_ANIMALS.name)
                                             }
                                         )
+                                    },
+                                    onUpdateWhatSounded = { updated ->
+                                        scope.launch {
+                                            app.repository.updateWhatSoundedSettings(updated)
+                                        }
+                                    },
+                                    onLaunchWhatSounded = {
+                                        context.startActivity(
+                                            Intent(context, LockActivity::class.java).apply {
+                                                putExtra("extra_target_package", "")
+                                                putExtra("extra_lock_mode", "mode_challenge")
+                                                putExtra("extra_challenge_type", ChallengeType.WHAT_SOUNDED.name)
+                                            }
+                                        )
                                     }
                                 )
                             }

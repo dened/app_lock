@@ -55,7 +55,7 @@ object ChallengeRegistry {
             displayName = "Что звучало?",
             requiresAudio = true,
             defaultStars = 3,
-            isPlayable = false
+            isPlayable = true
         )
     )
 
