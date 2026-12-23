@@ -73,10 +73,14 @@ class UiFixesVerificationTest {
                 TimedLockTab(
                     apps = apps,
                     timedRules = mapOf("com.beta" to TimedAppRule("com.beta", 10)),
+                    activeProfile = null,
+                    activeLockState = null,
                     memoryColumns = 3,
                     memoryRows = 3,
-                    onSaveRule = {},
-                    onRemoveRule = {}
+                    onToggleWaitingApp = { _, _ -> },
+                    onOpenProfilesList = {},
+                    onEditActiveProfile = {},
+                    onResetProgress = {}
                 )
             }
         }

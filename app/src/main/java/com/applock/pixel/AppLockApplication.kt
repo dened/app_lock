@@ -4,6 +4,8 @@ import android.app.Application
 import android.provider.Settings
 import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.AppLockRepository
+import com.applock.pixel.data.LockProfileRepository
+import com.applock.pixel.data.db.AppLockDatabase
 import com.applock.pixel.service.LockSessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +16,12 @@ class AppLockApplication : Application() {
 
     lateinit var repository: AppLockRepository
         private set
+
+    val profileRepository: LockProfileRepository by lazy {
+        LockProfileRepository(
+            dao = AppLockDatabase.getInstance(this).lockProfileDao()
+        )
+    }
 
     val sessionManager: LockSessionManager by lazy { LockSessionManager() }
 

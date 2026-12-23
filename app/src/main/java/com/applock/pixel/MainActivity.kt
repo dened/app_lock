@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.data.ChallengeType
+import com.applock.pixel.domain.profile.LockProfile
 import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.InstalledAppsLoader
 import com.applock.pixel.ui.adaptive.adaptiveWindowLayout
@@ -84,6 +85,8 @@ import com.applock.pixel.ui.screens.OnboardingScreen
 import com.applock.pixel.ui.screens.SettingsTab
 import com.applock.pixel.ui.screens.StatsTab
 import com.applock.pixel.ui.screens.TimedLockTab
+import com.applock.pixel.ui.screens.profiles.ProfileEditorScreen
+import com.applock.pixel.ui.screens.profiles.ProfilesListScreen
 import kotlinx.coroutines.launch
 
 private val MAIN_CONTENT_MAX_WIDTH = 840.dp
@@ -191,14 +194,60 @@ private fun MainContent(
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showMathSettings by rememberSaveable { mutableStateOf(false) }
+    var showProfilesList by rememberSaveable { mutableStateOf(false) }
+    var editingProfile by remember { mutableStateOf<LockProfile?>(null) }
     var showClearStatsDialog by rememberSaveable { mutableStateOf(false) }
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     val challengeSessions by app.repository.challengeSessionsFlow.collectAsState(initial = emptyList())
     val taskRecords by app.repository.challengeTaskRecordsFlow.collectAsState(initial = emptyList())
     val mathProgress by app.repository.mathProgressFlow.collectAsState(initial = emptyMap())
+    val profiles by app.profileRepository.profilesFlow.collectAsState(initial = emptyList())
+    val activeProfile by app.profileRepository.activeProfileFlow.collectAsState(initial = null)
+    val activeLockState by app.profileRepository.activeLockStateFlow.collectAsState(initial = null)
 
     LaunchedEffect(Unit) {
         installedApps = InstalledAppsLoader.loadLaunchableApps(context)
+    }
+
+    val currentEditingProfile = editingProfile
+    if (currentEditingProfile != null) {
+        BackHandler { editingProfile = null }
+        ProfileEditorScreen(
+            initialProfile = currentEditingProfile,
+            onBack = { editingProfile = null },
+            onSave = { updated ->
+                scope.launch {
+                    app.profileRepository.saveProfile(
+                        profile = updated,
+                        activate = updated.isActive || profiles.isEmpty()
+                    )
+                    editingProfile = null
+                }
+            }
+        )
+        return
+    }
+
+    if (showProfilesList) {
+        BackHandler { showProfilesList = false }
+        ProfilesListScreen(
+            profiles = profiles,
+            onBack = { showProfilesList = false },
+            onSelectActive = { profileId ->
+                scope.launch {
+                    app.profileRepository.setActiveProfile(profileId)
+                    app.sessionManager.onChallengeCompleted()
+                }
+            },
+            onEditProfile = { profile -> editingProfile = profile },
+            onCreateProfile = { template -> editingProfile = template },
+            onDeleteProfile = { profileId ->
+                scope.launch {
+                    app.profileRepository.deleteProfile(profileId)
+                }
+            }
+        )
+        return
     }
 
     if (showMathSettings) {
@@ -295,13 +344,20 @@ private fun MainContent(
                                 MainTab.TIMED.ordinal -> TimedLockTab(
                                     apps = installedApps,
                                     timedRules = settings.timedLockedApps,
+                                    activeProfile = activeProfile,
+                                    activeLockState = activeLockState,
                                     memoryColumns = settings.memoryColumns,
                                     memoryRows = settings.memoryRows,
-                                    onSaveRule = { rule ->
-                                        scope.launch { app.repository.setTimedRule(rule) }
+                                    onToggleWaitingApp = { pkg, enabled ->
+                                        scope.launch { app.repository.setWaitingListApp(pkg, enabled) }
                                     },
-                                    onRemoveRule = { pkg ->
-                                        scope.launch { app.repository.removeTimedRule(pkg) }
+                                    onOpenProfilesList = { showProfilesList = true },
+                                    onEditActiveProfile = { editingProfile = activeProfile },
+                                    onResetProgress = {
+                                        scope.launch {
+                                            app.profileRepository.resetActiveLockState()
+                                            app.sessionManager.onChallengeCompleted()
+                                        }
                                     }
                                 )
 

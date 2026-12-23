@@ -14,6 +14,9 @@ import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.PendingChallenge
+import com.applock.pixel.domain.profile.ActiveLockState
+import com.applock.pixel.domain.profile.LockProfile
+import com.applock.pixel.domain.profile.LockProfileEngine
 import com.applock.pixel.ui.lock.LockActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +33,8 @@ class AppLockAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var currentSettings = AppLockSettings()
     private var pendingChallenges: Map<String, PendingChallenge> = emptyMap()
+    private var currentActiveProfile: LockProfile? = null
+    private var currentActiveState: ActiveLockState? = null
     private lateinit var packageTracker: ForegroundPackageTracker
     private var timerJob: Job? = null
 
@@ -39,6 +44,10 @@ class AppLockAccessibilityService : AccessibilityService() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     app.sessionManager.onScreenOff()
+                    val accumulatedMs = app.sessionManager.usageTimer.getAccumulatedMs()
+                    serviceScope.launch {
+                        app.profileRepository.persistAccumulatedUsage(accumulatedMs)
+                    }
                     if (::packageTracker.isInitialized) {
                         packageTracker.onScreenOff()
                     }
@@ -71,6 +80,21 @@ class AppLockAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             app.repository.pendingChallengesFlow.collectLatest { pending ->
                 pendingChallenges = pending
+            }
+        }
+
+        serviceScope.launch {
+            app.profileRepository.activeProfileFlow.collectLatest { profile ->
+                currentActiveProfile = profile
+            }
+        }
+
+        serviceScope.launch {
+            app.profileRepository.activeLockStateFlow.collectLatest { state ->
+                currentActiveState = state
+                if (state != null && !app.sessionManager.usageTimer.isTimerStarted()) {
+                    app.sessionManager.usageTimer.restoreAccumulatedMs(state.accumulatedUsageMillis)
+                }
             }
         }
 
@@ -198,27 +222,66 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         val timedRule = settings.timedLockedApps[pkg]
         if (timedRule != null) {
-            val allowedTypes = timedRule.resolvedChallengeTypes()
-            val existingPending = pendingChallenges[pkg]
-            if (existingPending != null && existingPending.challengeType in allowedTypes) {
+            val profile = currentActiveProfile
+            val state = currentActiveState?.let { existing ->
+                if (profile != null) {
+                    LockProfileEngine.evaluateReset(
+                        profile = profile,
+                        state = existing,
+                        nowMillis = System.currentTimeMillis()
+                    )
+                } else {
+                    existing
+                }
+            }
+            if (state != null && state != currentActiveState) {
+                currentActiveState = state
+                session.usageTimer.resetTimer(session.elapsedRealtimeProvider())
+                serviceScope.launch {
+                    app.profileRepository.resetActiveLockState()
+                }
+            }
+
+            if (state?.isHardLocked == true && settings.patternHash != null) {
                 timerJob?.cancel()
-                Log.d(TAG, "Resuming pending challenge for $pkg (${existingPending.challengeType})")
+                Log.d(TAG, "Profile hard-locked for $pkg, launching parent unlock")
                 launchLockScreen(
                     targetPackage = pkg,
-                    mode = LockActivity.MODE_CHALLENGE,
-                    challengeType = existingPending.challengeType
+                    mode = LockActivity.MODE_INSTANT,
+                    challengeType = ChallengeType.MATH,
+                    isHardLock = true
                 )
                 return
             }
-            val now = session.elapsedRealtimeProvider()
-            session.usageTimer.startIfNeeded(now)
-            if (session.usageTimer.tickAndCheckLimit(timedRule.intervalMinutes, now)) {
+
+            val existingPending = pendingChallenges[pkg]
+            val pendingType = state?.pendingGameType ?: existingPending?.challengeType
+            if (pendingType != null) {
                 timerJob?.cancel()
-                triggerTimedChallenge(pkg, timedRule.intervalMinutes, allowedTypes)
+                Log.d(TAG, "Resuming pending challenge for $pkg ($pendingType)")
+                launchLockScreen(
+                    targetPackage = pkg,
+                    mode = LockActivity.MODE_CHALLENGE,
+                    challengeType = pendingType
+                )
                 return
             }
-            Log.d(TAG, "Starting timed monitor for $pkg (${timedRule.intervalMinutes} min)")
-            startTimedMonitor(pkg, timedRule.intervalMinutes, allowedTypes)
+
+            val activeStage = if (profile != null && state != null) {
+                LockProfileEngine.currentStage(profile, state)
+            } else {
+                null
+            }
+            val intervalMinutes = activeStage?.intervalMinutes ?: timedRule.intervalMinutes
+            val now = session.elapsedRealtimeProvider()
+            session.usageTimer.startIfNeeded(now)
+            if (session.usageTimer.tickAndCheckLimit(intervalMinutes, now)) {
+                timerJob?.cancel()
+                triggerTimedChallenge(pkg, intervalMinutes)
+                return
+            }
+            Log.d(TAG, "Starting timed monitor for $pkg ($intervalMinutes min)")
+            startTimedMonitor(pkg, intervalMinutes)
         } else {
             timerJob?.cancel()
         }
@@ -226,8 +289,7 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     private fun triggerTimedChallenge(
         pkg: String,
-        intervalMinutes: Int,
-        challengeTypes: Set<ChallengeType>
+        intervalMinutes: Int
     ) {
         val app = application as AppLockApplication
         val totalMs = app.sessionManager.usageTimer.getAccumulatedMs()
@@ -241,9 +303,11 @@ class AppLockAccessibilityService : AccessibilityService() {
             )
         )
         serviceScope.launch {
-            val chosenChallenge = app.repository.getOrCreatePendingChallengeType(
+            app.profileRepository.persistAccumulatedUsage(totalMs)
+            val chosenChallenge = app.profileRepository.getOrPickPendingGameType()
+            app.repository.ensurePendingChallengeForProfile(
                 packageName = pkg,
-                allowedTypes = challengeTypes
+                challengeType = chosenChallenge
             )
             launchLockScreen(
                 targetPackage = pkg,
@@ -255,8 +319,7 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     private fun startTimedMonitor(
         pkg: String,
-        intervalMinutes: Int,
-        challengeTypes: Set<ChallengeType>
+        intervalMinutes: Int
     ) {
         timerJob?.cancel()
         val app = application as AppLockApplication
@@ -271,6 +334,7 @@ class AppLockAccessibilityService : AccessibilityService() {
         )
         timerJob = serviceScope.launch {
             var limitReached = false
+            var lastPersistMs = startAccumulatedMs
             try {
                 while (isActive && packageTracker.currentForegroundPackage == pkg) {
                     val now = app.sessionManager.elapsedRealtimeProvider()
@@ -278,21 +342,30 @@ class AppLockAccessibilityService : AccessibilityService() {
                         limitMinutes = intervalMinutes,
                         nowMs = now
                     )
+                    val currentAccumulated = app.sessionManager.usageTimer.getAccumulatedMs()
                     if (reached) {
                         limitReached = true
-                        triggerTimedChallenge(pkg, intervalMinutes, challengeTypes)
+                        triggerTimedChallenge(pkg, intervalMinutes)
                         break
+                    }
+                    if (currentAccumulated - lastPersistMs >= PERSIST_INTERVAL_MS) {
+                        lastPersistMs = currentAccumulated
+                        app.profileRepository.persistAccumulatedUsage(currentAccumulated)
                     }
                     delay(1_000L)
                 }
             } finally {
+                val finalAccumulated = app.sessionManager.usageTimer.getAccumulatedMs()
                 if (!limitReached) {
+                    serviceScope.launch {
+                        app.profileRepository.persistAccumulatedUsage(finalAccumulated)
+                    }
                     AppDiagnostics.logEvent(
                         "timed_monitor_stopped",
                         mapOf(
                             "target_pkg" to pkg,
                             "new_fg_pkg" to (packageTracker.currentForegroundPackage ?: "null"),
-                            "accumulated_ms" to app.sessionManager.usageTimer.getAccumulatedMs()
+                            "accumulated_ms" to finalAccumulated
                         )
                     )
                 }
@@ -354,7 +427,8 @@ class AppLockAccessibilityService : AccessibilityService() {
     private fun launchLockScreen(
         targetPackage: String,
         mode: String,
-        challengeType: ChallengeType
+        challengeType: ChallengeType,
+        isHardLock: Boolean = false
     ) {
         val hasOverlay = Settings.canDrawOverlays(this)
         AppDiagnostics.logEvent(
@@ -363,6 +437,7 @@ class AppLockAccessibilityService : AccessibilityService() {
                 "target_pkg" to targetPackage,
                 "lock_mode" to mode,
                 "challenge_type" to challengeType.name,
+                "is_hard_lock" to isHardLock,
                 "has_overlay_permission" to hasOverlay
             )
         )
@@ -375,6 +450,7 @@ class AppLockAccessibilityService : AccessibilityService() {
             putExtra(LockActivity.EXTRA_TARGET_PACKAGE, targetPackage)
             putExtra(LockActivity.EXTRA_LOCK_MODE, mode)
             putExtra(LockActivity.EXTRA_CHALLENGE_TYPE, challengeType.name)
+            putExtra(LockActivity.EXTRA_IS_HARD_LOCK, isHardLock)
         }
         runCatching {
             startActivity(intent)
@@ -416,5 +492,6 @@ class AppLockAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "AppLockA11yService"
+        private const val PERSIST_INTERVAL_MS = 5_000L
     }
 }

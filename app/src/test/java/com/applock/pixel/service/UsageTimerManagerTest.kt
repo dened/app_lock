@@ -25,14 +25,13 @@ class UsageTimerManagerTest {
         timer.startIfNeeded(90_000L)
         assertEquals(90_000L, timer.getAccumulatedMs())
 
-        // Individual app limits are checked against the same shared timer
         assertTrue(timer.tickAndCheckLimit(limitMinutes = 1, nowMs = 90_000L))
         assertFalse(timer.tickAndCheckLimit(limitMinutes = 2, nowMs = 90_000L))
         assertTrue(timer.tickAndCheckLimit(limitMinutes = 2, nowMs = 120_000L))
     }
 
     @Test
-    fun `pauses on screen off without resetting and resumes on screen on`() {
+    fun `pauses on screen off and stays paused on screen on until startIfNeeded`() {
         val timer = UsageTimerManager()
 
         timer.startIfNeeded(0L)
@@ -45,17 +44,22 @@ class UsageTimerManagerTest {
         assertFalse(timer.isTimerRunning())
         assertEquals(90_000L, timer.getAccumulatedMs(nowMs = 200_000L))
 
-        // Screen on resumes from 90_000ms
+        // Screen on does NOT resume automatically
         timer.onScreenOn(200_000L)
+        assertFalse(timer.isTimerRunning())
+        assertEquals(90_000L, timer.getAccumulatedMs(nowMs = 260_000L))
+
+        // Reopening a waiting-list app calls startIfNeeded and resumes from 90_000ms
+        timer.startIfNeeded(260_000L)
         assertTrue(timer.isTimerRunning())
-        assertFalse(timer.tickAndCheckLimit(limitMinutes = 2, nowMs = 210_000L))
+        assertFalse(timer.tickAndCheckLimit(limitMinutes = 2, nowMs = 270_000L))
         assertEquals(100_000L, timer.getAccumulatedMs())
 
         // Reach 120_000ms
-        assertTrue(timer.tickAndCheckLimit(limitMinutes = 2, nowMs = 230_000L))
+        assertTrue(timer.tickAndCheckLimit(limitMinutes = 2, nowMs = 290_000L))
 
         // Reset after challenge
-        timer.resetTimer(230_000L)
+        timer.resetTimer(290_000L)
         assertFalse(timer.isTimerStarted())
         assertFalse(timer.isTimerRunning())
         assertEquals(0L, timer.getAccumulatedMs())
@@ -71,5 +75,21 @@ class UsageTimerManagerTest {
         assertFalse(timer.isTimerStarted())
         assertFalse(timer.isTimerRunning())
         assertEquals(0L, timer.getAccumulatedMs(nowMs = 65_000L))
+    }
+
+    @Test
+    fun `restoreAccumulatedMs keeps timer paused until startIfNeeded`() {
+        val timer = UsageTimerManager()
+        timer.restoreAccumulatedMs(45_000L)
+
+        assertTrue(timer.isTimerStarted())
+        assertFalse(timer.isTimerRunning())
+        assertEquals(45_000L, timer.getAccumulatedMs(nowMs = 100_000L))
+
+        timer.startIfNeeded(100_000L)
+        assertTrue(timer.isTimerRunning())
+        assertFalse(timer.tickAndCheckLimit(limitMinutes = 1, nowMs = 110_000L))
+        assertEquals(55_000L, timer.getAccumulatedMs())
+        assertTrue(timer.tickAndCheckLimit(limitMinutes = 1, nowMs = 115_000L))
     }
 }

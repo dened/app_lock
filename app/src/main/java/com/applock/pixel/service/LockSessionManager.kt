@@ -3,26 +3,31 @@ package com.applock.pixel.service
 import android.os.SystemClock
 
 class LockSessionManager(
-    var elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() }
+    var elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() },
+    private val instantUnlockTimeoutMs: Long = INSTANT_UNLOCK_TIMEOUT_MS
 ) {
 
-    private val unlockedInstantPackages = mutableSetOf<String>()
+    private val unlockedInstantPackages = mutableMapOf<String, Long>()
     val usageTimer = UsageTimerManager()
 
     @Synchronized
     fun markInstantUnlocked(packageName: String) {
-        unlockedInstantPackages.add(packageName)
+        val now = elapsedRealtimeProvider()
+        unlockedInstantPackages[packageName] = now + instantUnlockTimeoutMs
     }
 
     @Synchronized
     fun isInstantUnlocked(packageName: String): Boolean {
-        return unlockedInstantPackages.contains(packageName)
+        val now = elapsedRealtimeProvider()
+        pruneExpiredUnlocks(now)
+        val expiresAt = unlockedInstantPackages[packageName] ?: return false
+        return now < expiresAt
     }
 
     @Synchronized
-    fun onActivePackageChanged(newPackage: String) {
-        // Lock previously unlocked instant apps once user navigates to another app
-        unlockedInstantPackages.retainAll { it == newPackage }
+    fun onActivePackageChanged(@Suppress("UNUSED_PARAMETER") newPackage: String) {
+        // Keep parent-unlocked apps unlocked until their grace timeout expires or screen turns off.
+        pruneExpiredUnlocks(elapsedRealtimeProvider())
     }
 
     @Synchronized
@@ -45,5 +50,18 @@ class LockSessionManager(
     fun resetSession() {
         unlockedInstantPackages.clear()
         usageTimer.clearAll()
+    }
+
+    private fun pruneExpiredUnlocks(nowMs: Long) {
+        val iterator = unlockedInstantPackages.entries.iterator()
+        while (iterator.hasNext()) {
+            if (nowMs >= iterator.next().value) {
+                iterator.remove()
+            }
+        }
+    }
+
+    companion object {
+        const val INSTANT_UNLOCK_TIMEOUT_MS = 5 * 60_000L
     }
 }

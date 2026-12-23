@@ -206,6 +206,26 @@ class AppLockRepository(private val context: Context) {
         return resolved
     }
 
+    suspend fun ensurePendingChallengeForProfile(
+        packageName: String,
+        challengeType: ChallengeType
+    ) {
+        if (packageName.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val pendingMap = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+            val existing = pendingMap[packageName]
+            if (existing?.challengeType != challengeType) {
+                pendingMap[packageName] = PendingChallenge(
+                    packageName = packageName,
+                    challengeType = challengeType
+                )
+                prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
+            }
+        }
+    }
+
     suspend fun savePendingMathState(
         packageName: String,
         problem: MathProblem,
@@ -583,6 +603,14 @@ class AppLockRepository(private val context: Context) {
                 pending.remove(rule.packageName)
                 prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pending)
             }
+        }
+    }
+
+    suspend fun setWaitingListApp(packageName: String, enabled: Boolean) {
+        if (enabled) {
+            setTimedRule(TimedAppRule(packageName = packageName))
+        } else {
+            removeTimedRule(packageName)
         }
     }
 

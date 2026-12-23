@@ -1,6 +1,5 @@
 package com.applock.pixel.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,46 +13,53 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.applock.pixel.data.ChallengeRegistry
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.TimedAppRule
+import com.applock.pixel.domain.profile.ActiveLockState
+import com.applock.pixel.domain.profile.LockProfile
+import com.applock.pixel.domain.profile.LockProfileEngine
 import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.InstalledAppsLoader
-import kotlin.math.roundToInt
+import com.applock.pixel.ui.screens.profiles.ProfileUiFormatters
 
 @Composable
 fun TimedLockTab(
     apps: List<InstalledAppInfo>,
     timedRules: Map<String, TimedAppRule>,
+    activeProfile: LockProfile?,
+    activeLockState: ActiveLockState?,
     memoryColumns: Int = 5,
     memoryRows: Int = 6,
-    onSaveRule: (TimedAppRule) -> Unit,
-    onRemoveRule: (String) -> Unit
+    onToggleWaitingApp: (String, Boolean) -> Unit,
+    onOpenProfilesList: () -> Unit,
+    onEditActiveProfile: () -> Unit,
+    onResetProgress: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    var editingApp by remember { mutableStateOf<Pair<InstalledAppInfo, TimedAppRule>?>(null) }
 
     val filtered = remember(apps, query, timedRules) {
         InstalledAppsLoader.filterAndSortApps(apps, query, timedRules.keys)
@@ -70,11 +76,19 @@ fun TimedLockTab(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        ActiveProfileBanner(
+            activeProfile = activeProfile,
+            activeLockState = activeLockState,
+            onOpenProfilesList = onOpenProfilesList,
+            onEditActiveProfile = onEditActiveProfile,
+            onResetProgress = onResetProgress
+        )
+
         Text(
-            text = "Список ожидания: при запуске любого приложения стартует общий таймер, он не сбрасывается при смене окон (пауза только при выключении экрана). Когда время выйдет, появится задание ($availableGamesLabel).",
+            text = "Список ожидания: один общий таймер на все выбранные приложения. Ставится на паузу при выключении экрана и продолжается только при открытии приложения из списка. Доступные задания: $availableGamesLabel.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
 
         OutlinedTextField(
@@ -90,7 +104,7 @@ fun TimedLockTab(
 
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(filtered, key = { it.packageName }) { app ->
-                val rule = timedRules[app.packageName]
+                val isInWaitingList = app.packageName in timedRules
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -111,204 +125,153 @@ fun TimedLockTab(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (rule != null) {
-                                val types = rule.resolvedChallengeTypes()
-                                val modeName = formatChallengeTypesLabel(
-                                    types = types,
-                                    memoryColumns = memoryColumns,
-                                    memoryRows = memoryRows
-                                )
-                                Text(
-                                    text = "Каждые ${rule.intervalMinutes} мин • $modeName",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                Text(
-                                    text = app.packageName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Text(
+                                text = if (isInWaitingList) {
+                                    "По активному профилю"
+                                } else {
+                                    app.packageName
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isInWaitingList) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (rule != null) {
-                            IconButton(onClick = { editingApp = app to rule }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Настроить")
-                            }
+                    Switch(
+                        checked = isInWaitingList,
+                        onCheckedChange = { checked ->
+                            onToggleWaitingApp(app.packageName, checked)
                         }
-                        Switch(
-                            checked = rule != null,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    val defaultRule = TimedAppRule(
-                                        packageName = app.packageName,
-                                        challengeTypes = setOf(ChallengeType.MATH)
-                                    )
-                                    onSaveRule(defaultRule)
-                                    editingApp = app to defaultRule
-                                } else {
-                                    onRemoveRule(app.packageName)
-                                }
-                            }
-                        )
-                    }
+                    )
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
     }
-
-    editingApp?.let { (appInfo, initialRule) ->
-        EditTimedRuleDialog(
-            appLabel = appInfo.label,
-            initialRule = initialRule,
-            memoryColumns = memoryColumns,
-            memoryRows = memoryRows,
-            onDismiss = { editingApp = null },
-            onSave = { updated ->
-                onSaveRule(updated)
-                editingApp = null
-            }
-        )
-    }
 }
 
 @Composable
-private fun EditTimedRuleDialog(
-    appLabel: String,
-    initialRule: TimedAppRule,
-    memoryColumns: Int,
-    memoryRows: Int,
-    onDismiss: () -> Unit,
-    onSave: (TimedAppRule) -> Unit
+private fun ActiveProfileBanner(
+    activeProfile: LockProfile?,
+    activeLockState: ActiveLockState?,
+    onOpenProfilesList: () -> Unit,
+    onEditActiveProfile: () -> Unit,
+    onResetProgress: () -> Unit
 ) {
-    var minutes by remember { mutableIntStateOf(initialRule.intervalMinutes) }
-    var selectedTypes by remember { mutableStateOf(initialRule.resolvedChallengeTypes()) }
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (activeLockState?.isHardLocked == true) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = if (activeLockState?.isHardLocked == true) {
+                            Icons.Default.Lock
+                        } else {
+                            Icons.Default.Tune
+                        },
+                        contentDescription = null
+                    )
+                    Text(
+                        text = activeProfile?.name ?: "Загрузка профиля...",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
 
-    fun toggleType(type: ChallengeType) {
-        selectedTypes = if (type in selectedTypes) {
-            selectedTypes - type
-        } else {
-            selectedTypes + type
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(appLabel) },
-        text = {
-            Column {
+            if (activeProfile != null) {
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Интервал: $minutes мин",
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Slider(
-                    value = minutes.toFloat(),
-                    onValueChange = { minutes = it.roundToInt().coerceIn(1, 60) },
-                    valueRange = 1f..60f
+                    text = ProfileUiFormatters.formatProfileChain(activeProfile),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Задания для разблокировки:",
-                    style = MaterialTheme.typography.titleSmall
-                )
+                if (activeLockState != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val statusText = formatActiveStatus(activeProfile, activeLockState)
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (activeLockState.isHardLocked) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                }
+            }
 
-                ChallengeRegistry.playable.forEach { type ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { toggleType(type) }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Checkbox(
-                            checked = type in selectedTypes,
-                            onCheckedChange = { toggleType(type) }
-                        )
-                        Text(
-                            formatChallengeOptionLabel(
-                                type = type,
-                                memoryColumns = memoryColumns,
-                                memoryRows = memoryRows
-                            )
-                        )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TextButton(onClick = onOpenProfilesList) {
+                    Icon(Icons.Default.Tune, contentDescription = null)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Профили")
+                }
+                if (activeProfile != null) {
+                    TextButton(onClick = onEditActiveProfile) {
+                        Icon(Icons.Default.Edit, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Изменить")
+                    }
+                    TextButton(onClick = onResetProgress) {
+                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Сброс")
                     }
                 }
-
-                if (selectedTypes.size > 1) {
-                    Text(
-                        text = "Будет запускаться случайное из выбранных заданий",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                } else if (selectedTypes.isEmpty()) {
-                    Text(
-                        text = "Выберите хотя бы одно задание",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = selectedTypes.isNotEmpty(),
-                onClick = {
-                    onSave(
-                        initialRule.copy(
-                            intervalMinutes = minutes,
-                            challengeTypes = selectedTypes,
-                            challengeType = null
-                        )
-                    )
-                }
-            ) {
-                Text("Сохранить")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Отмена")
-            }
-        }
-    )
-}
-
-private fun formatChallengeTypesLabel(
-    types: Set<ChallengeType>,
-    memoryColumns: Int,
-    memoryRows: Int
-): String {
-    val ordered = ChallengeRegistry.all
-        .map { it.type }
-        .filter { it in types }
-    if (ordered.isEmpty()) return ChallengeRegistry.displayName(ChallengeType.MATH)
-    val names = ordered.joinToString(" / ") { type ->
-        if (type == ChallengeType.MEMORY) {
-            "${ChallengeRegistry.displayName(type)} ${memoryColumns}×${memoryRows}"
-        } else {
-            ChallengeRegistry.displayName(type)
         }
     }
-    return if (ordered.size > 1) "$names (случайно)" else names
 }
 
-private fun formatChallengeOptionLabel(
-    type: ChallengeType,
-    memoryColumns: Int,
-    memoryRows: Int
-): String = when (type) {
-    ChallengeType.MATH -> "${ChallengeRegistry.displayName(type)} (сложение)"
-    ChallengeType.MEMORY -> "Игра в ${ChallengeRegistry.displayName(type)} ${memoryColumns}×${memoryRows} (эмодзи)"
-    ChallengeType.WHAT_CHANGED,
-    ChallengeType.MUSICAL_ANIMALS,
-    ChallengeType.WHAT_SOUNDED -> ChallengeRegistry.displayName(type)
+private fun formatActiveStatus(
+    profile: LockProfile,
+    state: ActiveLockState
+): String {
+    if (state.isHardLocked) {
+        return "Заблокировано до разблокировки родителем"
+    }
+    val sorted = profile.stages.sortedBy { it.orderIndex }
+    val stage = LockProfileEngine.currentStage(profile, state) ?: return "Нет активных шагов"
+    val stagePos = (state.currentStageIndex.coerceIn(0, (sorted.size - 1).coerceAtLeast(0))) + 1
+    val totalMs = stage.intervalMinutes * 60_000L
+    val remaining = (totalMs - state.accumulatedUsageMillis).coerceAtLeast(0L)
+    val repeatText = if (stage.isInfinite) {
+        "повтор ∞"
+    } else {
+        "повтор ${state.currentRepeatIndex + 1}/${stage.repeatCount.coerceAtLeast(1)}"
+    }
+    return "Шаг $stagePos/${sorted.size} ($repeatText) • осталось ${LockProfileEngine.formatRemainingMillis(remaining)}"
 }

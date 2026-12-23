@@ -117,6 +117,9 @@ class LockActivity : FragmentActivity() {
             val lockMode =
                 activeIntent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT
 
+            val isHardLock =
+                activeIntent.getBooleanExtra(EXTRA_IS_HARD_LOCK, false)
+
             val challengeTypeName =
                 activeIntent.getStringExtra(EXTRA_CHALLENGE_TYPE)
                     ?: ChallengeType.MATH.name
@@ -314,6 +317,7 @@ class LockActivity : FragmentActivity() {
                                             }
                                             app.sessionManager.onChallengeCompleted()
                                             scope.launch {
+                                                app.profileRepository.completeActiveChallenge()
                                                 app.repository.clearPendingChallenge(targetPackage)
                                                 finish()
                                             }
@@ -372,6 +376,7 @@ class LockActivity : FragmentActivity() {
                                                 .onChallengeCompleted()
 
                                             scope.launch {
+                                                app.profileRepository.completeActiveChallenge()
                                                 app.repository.clearPendingChallenge(targetPackage)
                                                 finish()
                                             }
@@ -454,6 +459,7 @@ class LockActivity : FragmentActivity() {
                                             }
                                             app.sessionManager.onChallengeCompleted()
                                             scope.launch {
+                                                app.profileRepository.completeActiveChallenge()
                                                 app.repository.clearPendingChallenge(targetPackage)
                                                 finish()
                                             }
@@ -551,6 +557,7 @@ class LockActivity : FragmentActivity() {
                                             }
                                             app.sessionManager.onChallengeCompleted()
                                             scope.launch {
+                                                app.profileRepository.completeActiveChallenge()
                                                 app.repository.clearPendingChallenge(targetPackage)
                                                 finish()
                                             }
@@ -687,6 +694,7 @@ class LockActivity : FragmentActivity() {
                                             }
                                             app.sessionManager.onChallengeCompleted()
                                             scope.launch {
+                                                app.profileRepository.completeActiveChallenge()
                                                 app.repository.clearPendingChallenge(targetPackage)
                                                 finish()
                                             }
@@ -711,10 +719,18 @@ class LockActivity : FragmentActivity() {
                                         )
                                     )
 
-                                    app.sessionManager
-                                        .markInstantUnlocked(targetPackage)
-
-                                    finish()
+                                    if (isHardLock) {
+                                        app.sessionManager.onChallengeCompleted()
+                                        scope.launch {
+                                            app.profileRepository.resetActiveLockState()
+                                            app.repository.clearPendingChallenge(targetPackage)
+                                            finish()
+                                        }
+                                    } else {
+                                        app.sessionManager
+                                            .markInstantUnlocked(targetPackage)
+                                        finish()
+                                    }
                                 }
                             )
                         }
@@ -838,6 +854,7 @@ class LockActivity : FragmentActivity() {
         const val EXTRA_TARGET_PACKAGE = "extra_target_package"
         const val EXTRA_LOCK_MODE = "extra_lock_mode"
         const val EXTRA_CHALLENGE_TYPE = "extra_challenge_type"
+        const val EXTRA_IS_HARD_LOCK = "extra_is_hard_lock"
 
         const val MODE_INSTANT = "mode_instant"
         const val MODE_CHALLENGE = "mode_challenge"

@@ -4,9 +4,10 @@ package com.applock.pixel.service
  * Tracks a single shared (global) usage timer in milliseconds.
  *
  * Once started by launching any waiting-list app, the timer keeps accumulating time
- * regardless of app switches or minimizing all windows. It pauses only while the
- * screen is off (without resetting) and resets only when a challenge is completed
- * or the session is explicitly cleared.
+ * while the screen is on (regardless of app switches or minimizing all windows).
+ * It pauses when the screen turns off (without resetting), stays paused on screen-on
+ * until a waiting-list app is explicitly opened again ([startIfNeeded]), and resets
+ * only when a challenge is completed, reset policy triggers, or the session is cleared.
  *
  * Pure Kotlin for deterministic unit testing.
  */
@@ -36,14 +37,31 @@ class UsageTimerManager {
         isRunning = false
     }
 
-    fun onScreenOn(nowMs: Long) {
-        if (!isStarted || isRunning) return
-        isRunning = true
-        lastTickMs = nowMs
+    /**
+     * Screen turning on does NOT resume the timer by itself; the timer resumes only when
+     * the user explicitly opens a waiting-list app (via [startIfNeeded]).
+     */
+    fun onScreenOn(@Suppress("UNUSED_PARAMETER") nowMs: Long) {
+        // Intentionally no-op: keep timer paused until a waiting-list app is opened.
     }
 
     /**
-     * Advances the global timer up to [nowMs] (starting it if not yet started)
+     * Restores persisted usage time (e.g. after process restart) without starting the timer yet.
+     */
+    fun restoreAccumulatedMs(savedMs: Long) {
+        val safeMs = savedMs.coerceAtLeast(0L)
+        if (!isStarted && safeMs > 0L) {
+            accumulatedMs = safeMs
+            isStarted = true
+            isRunning = false
+            lastTickMs = 0L
+        } else if (safeMs > accumulatedMs) {
+            accumulatedMs = safeMs
+        }
+    }
+
+    /**
+     * Advances the global timer up to [nowMs] (starting/resuming it if not yet running)
      * and returns true if accumulated usage has reached [limitMinutes].
      */
     fun tickAndCheckLimit(limitMinutes: Int, nowMs: Long): Boolean {

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -11,15 +12,20 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         ChallengeSessionEntity::class,
         MathFactProgressEntity::class,
-        ChallengeTaskRecordEntity::class
+        ChallengeTaskRecordEntity::class,
+        LockProfileEntity::class,
+        LockStageEntity::class,
+        ActiveLockStateEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
+@TypeConverters(ProfileTypeConverters::class)
 abstract class AppLockDatabase : RoomDatabase() {
     abstract fun challengeSessionDao(): ChallengeSessionDao
     abstract fun mathFactProgressDao(): MathFactProgressDao
     abstract fun challengeTaskRecordDao(): ChallengeTaskRecordDao
+    abstract fun lockProfileDao(): LockProfileDao
 
     companion object {
         private const val DATABASE_NAME = "app_lock_stats.db"
@@ -80,6 +86,59 @@ abstract class AppLockDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `lock_profiles` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `mode` TEXT NOT NULL,
+                        `finalAction` TEXT NOT NULL,
+                        `resetPolicy` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `lock_stages` (
+                        `id` TEXT NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        `intervalMinutes` INTEGER NOT NULL,
+                        `repeatCount` INTEGER NOT NULL,
+                        `gameSelector` TEXT NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`profileId`) REFERENCES `lock_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_lock_stages_profileId` ON `lock_stages` (`profileId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `active_lock_state` (
+                        `id` INTEGER NOT NULL,
+                        `profileId` TEXT NOT NULL,
+                        `currentStageIndex` INTEGER NOT NULL,
+                        `currentRepeatIndex` INTEGER NOT NULL,
+                        `accumulatedUsageMillis` INTEGER NOT NULL,
+                        `pendingGameType` TEXT,
+                        `isHardLocked` INTEGER NOT NULL,
+                        `lastResetEpochDay` INTEGER NOT NULL,
+                        `lastUpdatedMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppLockDatabase? = null
 
@@ -90,7 +149,7 @@ abstract class AppLockDatabase : RoomDatabase() {
                     AppLockDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }
