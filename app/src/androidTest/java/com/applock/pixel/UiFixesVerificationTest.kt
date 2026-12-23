@@ -94,11 +94,13 @@ class UiFixesVerificationTest {
                     settings = AppLockSettings(memoryColumns = 3, memoryRows = 3),
                     onOpenMathSettings = {},
                     onUpdateMemory = { _, _ -> },
+                    onUpdateWhatChanged = {},
                     onToggleBiometric = {},
                     onToggleProtectSettings = {},
                     onSavePattern = {},
                     onLaunchMemory = {},
-                    onLaunchMath = {}
+                    onLaunchMath = {},
+                    onLaunchWhatChanged = {}
                 )
             }
         }

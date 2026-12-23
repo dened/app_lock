@@ -19,14 +19,14 @@ class ChallengeTypeTest {
     }
 
     @Test
-    fun `only MATH and MEMORY are playable in Stage 0`() {
+    fun `MATH, MEMORY and WHAT_CHANGED are playable in Stage 1`() {
         assertEquals(
-            setOf(ChallengeType.MATH, ChallengeType.MEMORY),
+            setOf(ChallengeType.MATH, ChallengeType.MEMORY, ChallengeType.WHAT_CHANGED),
             ChallengeRegistry.playable.toSet()
         )
         assertTrue(ChallengeType.MATH.isPlayable)
         assertTrue(ChallengeType.MEMORY.isPlayable)
-        assertFalse(ChallengeType.WHAT_CHANGED.isPlayable)
+        assertTrue(ChallengeType.WHAT_CHANGED.isPlayable)
         assertFalse(ChallengeType.MUSICAL_ANIMALS.isPlayable)
         assertFalse(ChallengeType.WHAT_SOUNDED.isPlayable)
     }

@@ -2,6 +2,7 @@
 
 ### Added
 
+- Мини-игра **«Что изменилось?»** (`WHAT_CHANGED`): 3–6 предметов из `EmojiCatalog` (без повторов и похожих `visualGroup`), 3 типа заданий (`Пропало`, `Поменялось местами`, `Заменили`) без 3 одинаковых подряд, шторка 1,5 с, сравнение «Было/Стало» при ошибке без потери звёзд, настройки в `SettingsTab`, сохранение состояния при повороте/сворачивании, запись событий в `challenge_task_records`, юнит- и Compose UI-тесты.
 - Фундамент для новых мини-игр и расширенной статистики: `ChallengeType` + `ChallengeRegistry`, каталог эмодзи `EmojiCatalog` (56 эмодзи с `visualGroup`), общий `jsonSaver`, переиспользуемые UI-компоненты (`ChallengeScreenScaffold`, `StarsProgressRow`, `ReplaySoundButton`, `SoundMutedIndicator`), аудио-слой `GameAudioPlayer` / `SoundPoolAudioPlayer`, движок авто-сложности `AdaptiveDifficultyEngine` (окно последних 10 заданий) и `PendingChallenge.statePayloadJson`.
 - Миграция базы данных Room v2 → v3 (`MIGRATION_2_3`, `exportSchema = true`, схема `3.json`): добавлена таблица `challenge_task_records` и поля сессии (`isUnlocked`, `abandonedCount`, `tasksCount`, `difficultySnapshotJson`), а выход по кнопке «Назад» из челленджа фиксирует незавершённую сессию без сброса блокировки.
 - Debug-сборка использует отдельный `applicationId` с суффиксом `.dev` (`com.applock.pixel.dev`), название `App Lock DEV`, отдельное приложение в Firebase (`google-services.json`) и визуальный бейдж `DEV` в интерфейсе и Crashlytics (`build_type`, `app_id`).

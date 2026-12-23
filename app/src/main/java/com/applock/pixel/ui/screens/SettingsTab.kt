@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -37,7 +38,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.applock.pixel.BuildConfig
 import com.applock.pixel.data.AppLockSettings
+import com.applock.pixel.data.WhatChangedSettings
 import com.applock.pixel.domain.MathProblemType
+import com.applock.pixel.domain.WhatChangedTaskType
 import com.applock.pixel.ui.components.DevBadge
 import com.applock.pixel.ui.components.PatternLockView
 import kotlin.math.roundToInt
@@ -47,11 +50,13 @@ fun SettingsTab(
     settings: AppLockSettings,
     onOpenMathSettings: () -> Unit,
     onUpdateMemory: (columns: Int, rows: Int) -> Unit,
+    onUpdateWhatChanged: (WhatChangedSettings) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleProtectSettings: (Boolean) -> Unit,
     onSavePattern: (List<Int>) -> Unit,
     onLaunchMemory: () -> Unit,
-    onLaunchMath: () -> Unit
+    onLaunchMath: () -> Unit,
+    onLaunchWhatChanged: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -203,6 +208,107 @@ fun SettingsTab(
             }
         }
 
+        // What Changed game settings
+        Card(modifier = Modifier.fillMaxWidth()) {
+            val wcSettings = settings.whatChangedSettings.sanitized()
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Настройки «Что изменилось?»",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Предметов: ${wcSettings.itemCount} • Запоминание: ${wcSettings.memorizeSeconds} с • Звёзд: ${wcSettings.requiredStars}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text("Предметов на экране: ${wcSettings.itemCount}")
+                Slider(
+                    value = wcSettings.itemCount.toFloat(),
+                    onValueChange = {
+                        onUpdateWhatChanged(
+                            wcSettings.copy(
+                                itemCount = it.roundToInt().coerceIn(
+                                    WhatChangedSettings.MIN_ITEM_COUNT,
+                                    WhatChangedSettings.MAX_ITEM_COUNT
+                                )
+                            )
+                        )
+                    },
+                    valueRange = WhatChangedSettings.MIN_ITEM_COUNT.toFloat()..WhatChangedSettings.MAX_ITEM_COUNT.toFloat(),
+                    steps = WhatChangedSettings.MAX_ITEM_COUNT - WhatChangedSettings.MIN_ITEM_COUNT - 1
+                )
+
+                Text("Время на запоминание: ${wcSettings.memorizeSeconds} с")
+                Slider(
+                    value = wcSettings.memorizeSeconds.toFloat(),
+                    onValueChange = {
+                        onUpdateWhatChanged(
+                            wcSettings.copy(
+                                memorizeSeconds = it.roundToInt().coerceIn(
+                                    WhatChangedSettings.MIN_MEMORIZE_SECONDS,
+                                    WhatChangedSettings.MAX_MEMORIZE_SECONDS
+                                )
+                            )
+                        )
+                    },
+                    valueRange = WhatChangedSettings.MIN_MEMORIZE_SECONDS.toFloat()..WhatChangedSettings.MAX_MEMORIZE_SECONDS.toFloat(),
+                    steps = WhatChangedSettings.MAX_MEMORIZE_SECONDS - WhatChangedSettings.MIN_MEMORIZE_SECONDS - 1
+                )
+
+                Text("Звёзд для разблокировки: ${wcSettings.requiredStars}")
+                Slider(
+                    value = wcSettings.requiredStars.toFloat(),
+                    onValueChange = {
+                        onUpdateWhatChanged(
+                            wcSettings.copy(
+                                requiredStars = it.roundToInt().coerceIn(
+                                    WhatChangedSettings.MIN_REQUIRED_STARS,
+                                    WhatChangedSettings.MAX_REQUIRED_STARS
+                                )
+                            )
+                        )
+                    },
+                    valueRange = WhatChangedSettings.MIN_REQUIRED_STARS.toFloat()..WhatChangedSettings.MAX_REQUIRED_STARS.toFloat(),
+                    steps = WhatChangedSettings.MAX_REQUIRED_STARS - WhatChangedSettings.MIN_REQUIRED_STARS - 1
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Типы заданий (минимум один):",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                listOf(
+                    WhatChangedTaskType.MISSING to "❓ Пропало",
+                    WhatChangedTaskType.SWAPPED to "🔄 Поменялось местами",
+                    WhatChangedTaskType.REPLACED to "✨ Заменили"
+                ).forEach { (taskType, label) ->
+                    val checked = taskType in wcSettings.enabledTypes
+                    val isLastSelected = checked && wcSettings.enabledTypes.size <= 1
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            enabled = !isLastSelected,
+                            onCheckedChange = {
+                                onUpdateWhatChanged(wcSettings.toggleTaskType(taskType))
+                            }
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        }
+
         // Game launch
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -227,6 +333,13 @@ fun SettingsTab(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Запустить Матчелендж")
+                }
+
+                OutlinedButton(
+                    onClick = onLaunchWhatChanged,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Запустить «Что изменилось?»")
                 }
             }
         }

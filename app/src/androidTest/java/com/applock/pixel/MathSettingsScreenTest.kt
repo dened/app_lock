@@ -187,11 +187,13 @@ class MathSettingsScreenTest {
                     settings = settings,
                     onOpenMathSettings = { openedMathSettings = true },
                     onUpdateMemory = { _, _ -> },
+                    onUpdateWhatChanged = {},
                     onToggleBiometric = {},
                     onToggleProtectSettings = {},
                     onSavePattern = {},
                     onLaunchMemory = {},
-                    onLaunchMath = {}
+                    onLaunchMath = {},
+                    onLaunchWhatChanged = {}
                 )
             }
         }
