@@ -1,9 +1,13 @@
 package com.applock.pixel.ui.audio
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,11 +47,27 @@ class SoundPoolAudioPlayer(
     private val _isMediaMuted = MutableStateFlow(checkMediaMuted())
     override val isMediaMuted: StateFlow<Boolean> = _isMediaMuted.asStateFlow()
 
+    private val volumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshMutedState()
+        }
+    }
+    private var receiverRegistered = false
+
     init {
         soundPool.setOnLoadCompleteListener { _, sampleId, status ->
             if (status == 0) {
                 loadedSoundIds.add(sampleId)
             }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                volumeReceiver,
+                IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            receiverRegistered = true
         }
     }
 
@@ -116,6 +136,10 @@ class SoundPoolAudioPlayer(
 
     override fun release() {
         stopAll()
+        if (receiverRegistered) {
+            runCatching { appContext.unregisterReceiver(volumeReceiver) }
+            receiverRegistered = false
+        }
         scope.cancel()
         resToSoundId.clear()
         loadedSoundIds.clear()

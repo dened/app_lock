@@ -38,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.applock.pixel.BuildConfig
 import com.applock.pixel.data.AppLockSettings
+import com.applock.pixel.data.MusicalAnimalsSettings
 import com.applock.pixel.data.WhatChangedSettings
 import com.applock.pixel.domain.MathProblemType
 import com.applock.pixel.domain.WhatChangedTaskType
@@ -56,7 +57,9 @@ fun SettingsTab(
     onSavePattern: (List<Int>) -> Unit,
     onLaunchMemory: () -> Unit,
     onLaunchMath: () -> Unit,
-    onLaunchWhatChanged: () -> Unit
+    onLaunchWhatChanged: () -> Unit,
+    onUpdateMusicalAnimals: (MusicalAnimalsSettings) -> Unit = {},
+    onLaunchMusicalAnimals: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -309,6 +312,98 @@ fun SettingsTab(
             }
         }
 
+        // Musical Animals game settings
+        Card(modifier = Modifier.fillMaxWidth()) {
+            val maSettings = settings.musicalAnimalsSettings.sanitized()
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Настройки «Музыкальные животные»",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Цепочка: ${maSettings.sequenceLength} • Животных: ${maSettings.animalCount} • Звёзд: ${maSettings.requiredStars}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text("Звуков в цепочке: ${maSettings.sequenceLength}")
+                Slider(
+                    value = maSettings.sequenceLength.toFloat(),
+                    onValueChange = {
+                        onUpdateMusicalAnimals(
+                            maSettings.copy(
+                                sequenceLength = it.roundToInt().coerceIn(
+                                    MusicalAnimalsSettings.MIN_SEQUENCE_LENGTH,
+                                    MusicalAnimalsSettings.MAX_SEQUENCE_LENGTH
+                                )
+                            )
+                        )
+                    },
+                    valueRange = MusicalAnimalsSettings.MIN_SEQUENCE_LENGTH.toFloat()..MusicalAnimalsSettings.MAX_SEQUENCE_LENGTH.toFloat(),
+                    steps = MusicalAnimalsSettings.MAX_SEQUENCE_LENGTH - MusicalAnimalsSettings.MIN_SEQUENCE_LENGTH - 1
+                )
+
+                Text("Животных на экране: ${maSettings.animalCount}")
+                Slider(
+                    value = maSettings.animalCount.toFloat(),
+                    onValueChange = {
+                        onUpdateMusicalAnimals(
+                            maSettings.copy(
+                                animalCount = it.roundToInt().coerceIn(
+                                    MusicalAnimalsSettings.MIN_ANIMAL_COUNT,
+                                    MusicalAnimalsSettings.MAX_ANIMAL_COUNT
+                                )
+                            )
+                        )
+                    },
+                    valueRange = MusicalAnimalsSettings.MIN_ANIMAL_COUNT.toFloat()..MusicalAnimalsSettings.MAX_ANIMAL_COUNT.toFloat(),
+                    steps = MusicalAnimalsSettings.MAX_ANIMAL_COUNT - MusicalAnimalsSettings.MIN_ANIMAL_COUNT - 1
+                )
+
+                Text("Звёзд для разблокировки: ${maSettings.requiredStars}")
+                Slider(
+                    value = maSettings.requiredStars.toFloat(),
+                    onValueChange = {
+                        onUpdateMusicalAnimals(
+                            maSettings.copy(
+                                requiredStars = it.roundToInt().coerceIn(
+                                    MusicalAnimalsSettings.MIN_REQUIRED_STARS,
+                                    MusicalAnimalsSettings.MAX_REQUIRED_STARS
+                                )
+                            )
+                        )
+                    },
+                    valueRange = MusicalAnimalsSettings.MIN_REQUIRED_STARS.toFloat()..MusicalAnimalsSettings.MAX_REQUIRED_STARS.toFloat(),
+                    steps = MusicalAnimalsSettings.MAX_REQUIRED_STARS - MusicalAnimalsSettings.MIN_REQUIRED_STARS - 1
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Подсветка при показе")
+                        Text(
+                            text = "Подпрыгивать и подсвечивать животное, когда оно звучит",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = maSettings.highlightOnShow,
+                        onCheckedChange = { enabled ->
+                            onUpdateMusicalAnimals(maSettings.copy(highlightOnShow = enabled))
+                        }
+                    )
+                }
+            }
+        }
+
         // Game launch
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -340,6 +435,13 @@ fun SettingsTab(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Запустить «Что изменилось?»")
+                }
+
+                OutlinedButton(
+                    onClick = onLaunchMusicalAnimals,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Запустить «Музыкальные животные»")
                 }
             }
         }
