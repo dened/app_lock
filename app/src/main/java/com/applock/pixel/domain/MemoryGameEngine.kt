@@ -46,16 +46,8 @@ data class MemoryGameState(
 
 object MemoryGameEngine {
 
-    private val emojiPool = listOf(
-        "🐶", "🐱", "🦊", "🐼", "🦁",
-        "🐸", "🐵", "🦄", "🐝", "🐢",
-        "🍎", "🍕", "🚀", "⭐", "🎈",
-        "🐙", "🦋", "🍓", "⚽", "🚗",
-        "🌈", "🎸", "🌻", "🐳", "🍩",
-        "🦖", "🎯", "👑", "🍀", "💎",
-        "🐬", "🐧", "🍉", "🍦", "🎨",
-        "🚁", "🌙", "🔥", "🧩", "🐨"
-    )
+    private val emojiPool: List<String>
+        get() = EmojiCatalog.allEmojis
 
     fun createNewGame(random: Random): MemoryGameState =
         createNewGame(

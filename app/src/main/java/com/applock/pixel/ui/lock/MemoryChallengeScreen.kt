@@ -49,17 +49,8 @@ import com.applock.pixel.domain.MemoryGameState
 import com.applock.pixel.ui.adaptive.MEMORY_BOARD_PADDING_DP
 import com.applock.pixel.ui.adaptive.MEMORY_BOARD_SPACING_DP
 import com.applock.pixel.ui.adaptive.calculateMemoryBoardLayout
+import com.applock.pixel.ui.lock.components.jsonSaver
 import kotlinx.coroutines.delay
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-
-private val MemoryGameStateSaver = Saver<MemoryGameState, String>(
-    save = { state -> Json.encodeToString(state) },
-    restore = { encoded ->
-        runCatching { Json.decodeFromString<MemoryGameState>(encoded) }.getOrNull()
-    }
-)
 
 @Composable
 fun MemoryChallengeScreen(
@@ -73,7 +64,11 @@ fun MemoryChallengeScreen(
 ) {
     val safeColumns = columns.coerceIn(MemoryGameState.MIN_COLUMNS, MemoryGameState.MAX_COLUMNS)
     val safeRows = rows.coerceIn(MemoryGameState.MIN_ROWS, MemoryGameState.MAX_ROWS)
-    var gameState by rememberSaveable(safeColumns, safeRows, stateSaver = MemoryGameStateSaver) {
+    var gameState by rememberSaveable(
+        safeColumns,
+        safeRows,
+        stateSaver = jsonSaver<MemoryGameState>()
+    ) {
         mutableStateOf(
             initialGameState?.takeIf { saved ->
                 saved.columns == safeColumns &&

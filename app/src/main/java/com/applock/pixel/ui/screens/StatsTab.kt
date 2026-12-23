@@ -28,7 +28,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.applock.pixel.data.ChallengeRegistry
 import com.applock.pixel.data.ChallengeSessionRecord
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.MathFactProgress
@@ -145,17 +149,33 @@ private fun ChallengeHistoryList(sessions: List<ChallengeSessionRecord>) {
 
 @Composable
 private fun ChallengeSessionCard(session: ChallengeSessionRecord) {
-    val isMath = session.challengeType == ChallengeType.MATH
-    val gameTitle = if (isMath) "Математика" else "Мемо"
-    val gameColor = if (isMath) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
+    val gameTitle = when (session.challengeType) {
+        ChallengeType.MATH -> "Математика"
+        ChallengeType.MEMORY,
+        ChallengeType.WHAT_CHANGED,
+        ChallengeType.MUSICAL_ANIMALS,
+        ChallengeType.WHAT_SOUNDED -> ChallengeRegistry.displayName(session.challengeType)
     }
-    val gameContentColor = if (isMath) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
+    val gameIcon = when (session.challengeType) {
+        ChallengeType.MATH -> Icons.Default.Calculate
+        ChallengeType.MEMORY -> Icons.Default.Extension
+        ChallengeType.WHAT_CHANGED -> Icons.Default.Visibility
+        ChallengeType.MUSICAL_ANIMALS -> Icons.Default.MusicNote
+        ChallengeType.WHAT_SOUNDED -> Icons.Default.Hearing
+    }
+    val gameColor = when (session.challengeType) {
+        ChallengeType.MATH -> MaterialTheme.colorScheme.primaryContainer
+        ChallengeType.MEMORY -> MaterialTheme.colorScheme.secondaryContainer
+        ChallengeType.WHAT_CHANGED -> MaterialTheme.colorScheme.tertiaryContainer
+        ChallengeType.MUSICAL_ANIMALS -> MaterialTheme.colorScheme.secondaryContainer
+        ChallengeType.WHAT_SOUNDED -> MaterialTheme.colorScheme.tertiaryContainer
+    }
+    val gameContentColor = when (session.challengeType) {
+        ChallengeType.MATH -> MaterialTheme.colorScheme.onPrimaryContainer
+        ChallengeType.MEMORY -> MaterialTheme.colorScheme.onSecondaryContainer
+        ChallengeType.WHAT_CHANGED -> MaterialTheme.colorScheme.onTertiaryContainer
+        ChallengeType.MUSICAL_ANIMALS -> MaterialTheme.colorScheme.onSecondaryContainer
+        ChallengeType.WHAT_SOUNDED -> MaterialTheme.colorScheme.onTertiaryContainer
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -183,7 +203,7 @@ private fun ChallengeSessionCard(session: ChallengeSessionRecord) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = if (isMath) Icons.Default.Calculate else Icons.Default.Extension,
+                            imageVector = gameIcon,
                             contentDescription = null,
                             tint = gameContentColor,
                             modifier = Modifier.size(14.dp)
@@ -228,40 +248,122 @@ private fun ChallengeSessionCard(session: ChallengeSessionRecord) {
                 }
             }
 
-            if (isMath && (session.mathSolvedCount != null || session.mathErrorsCount != null)) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Решено: ${session.mathSolvedCount ?: 0}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF2E7D32),
-                        fontWeight = FontWeight.Medium
-                    )
-                    val errors = session.mathErrorsCount ?: 0
-                    Text(
-                        text = "Ошибок: $errors",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (errors > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
+            when (session.challengeType) {
+                ChallengeType.MATH -> {
+                    if (session.mathSolvedCount != null || session.mathErrorsCount != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "Решено: ${session.mathSolvedCount ?: 0}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF2E7D32),
+                                fontWeight = FontWeight.Medium
+                            )
+                            val errors = session.mathErrorsCount ?: 0
+                            Text(
+                                text = "Ошибок: $errors",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (errors > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
 
-            if (!isMath && (session.memoryFlipsCount != null || session.memoryIdealFlips != null)) {
-                val flips = session.memoryFlipsCount ?: 0
-                val ideal = session.memoryIdealFlips
-                val isIdeal = ideal != null && flips <= ideal
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Переворотов: $flips",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isIdeal) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (ideal != null) {
+                    if (session.mathProblems.isNotEmpty()) {
+                        var expanded by rememberSaveable(session.id) { mutableStateOf(false) }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { expanded = !expanded }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Примеры (${session.mathProblems.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Icon(
+                                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        AnimatedVisibility(visible = expanded) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                session.mathProblems.forEach { item ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (item.solvedFirstTry) Icons.Default.Check else Icons.Default.Close,
+                                            contentDescription = if (item.solvedFirstTry) "С первой попытки" else "С ошибками",
+                                            tint = if (item.solvedFirstTry) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = item.formattedWithAnswer,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (item.errorsCount > 0) {
+                                            Text(
+                                                text = "ошибок: ${item.errorsCount}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ChallengeType.MEMORY -> {
+                    if (session.memoryFlipsCount != null || session.memoryIdealFlips != null) {
+                        val flips = session.memoryFlipsCount ?: 0
+                        val ideal = session.memoryIdealFlips
+                        val isIdeal = ideal != null && flips <= ideal
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "Переворотов: $flips",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isIdeal) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (ideal != null) {
+                                Text(
+                                    text = "Идеал: $ideal",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ChallengeType.WHAT_CHANGED,
+                ChallengeType.MUSICAL_ANIMALS,
+                ChallengeType.WHAT_SOUNDED -> {
+                    if (session.tasksCount > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Идеал: $ideal",
+                            text = "Заданий: ${session.tasksCount}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium
@@ -270,66 +372,13 @@ private fun ChallengeSessionCard(session: ChallengeSessionRecord) {
                 }
             }
 
-            if (isMath && session.mathProblems.isNotEmpty()) {
-                var expanded by rememberSaveable(session.id) { mutableStateOf(false) }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { expanded = !expanded }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Примеры (${session.mathProblems.size})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "Свернуть" else "Развернуть",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                AnimatedVisibility(visible = expanded) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        session.mathProblems.forEach { item ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (item.solvedFirstTry) Icons.Default.Check else Icons.Default.Close,
-                                    contentDescription = if (item.solvedFirstTry) "С первой попытки" else "С ошибками",
-                                    tint = if (item.solvedFirstTry) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = item.formattedWithAnswer,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (item.errorsCount > 0) {
-                                    Text(
-                                        text = "ошибок: ${item.errorsCount}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+            if (!session.isUnlocked || session.abandonedCount > 0) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (!session.isUnlocked) "Не завершено (выход)" else "Прерываний: ${session.abandonedCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         }
     }

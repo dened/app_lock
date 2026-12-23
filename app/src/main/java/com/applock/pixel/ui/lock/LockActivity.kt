@@ -30,23 +30,19 @@ import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.ChallengeSessionRecord
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.MathSessionProblemRecord
+import com.applock.pixel.ui.lock.components.jsonSaver
 import kotlinx.coroutines.launch
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-
-private val LockMathSessionProblemsSaver = Saver<List<MathSessionProblemRecord>, String>(
-    save = { problems -> Json.encodeToString(problems) },
-    restore = { encoded ->
-        runCatching {
-            Json.decodeFromString<List<MathSessionProblemRecord>>(encoded)
-        }.getOrDefault(emptyList())
-    }
-)
 
 class LockActivity : FragmentActivity() {
 
     private var currentIntent by mutableStateOf<Intent?>(null)
+    private var activeChallengeSessionStartedAt: Long = 0L
+    private var activeChallengeType: ChallengeType = ChallengeType.MATH
+    private var activeStatsAppLabel: String = "Приложение"
+    private var activeChallengeFinished: Boolean = false
+    private var activeMathSolved: Int = 0
+    private var activeMathErrors: Int = 0
+    private var activeMathProblems: List<MathSessionProblemRecord> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -160,7 +156,9 @@ class LockActivity : FragmentActivity() {
                         targetPackage,
                         lockMode,
                         effectiveChallengeType,
-                        stateSaver = LockMathSessionProblemsSaver
+                        stateSaver = jsonSaver<List<MathSessionProblemRecord>>(
+                            defaultValue = emptyList()
+                        )
                     ) {
                         mutableStateOf(pendingChallenge?.mathSessionProblems.orEmpty())
                     }
@@ -183,6 +181,16 @@ class LockActivity : FragmentActivity() {
                         lockMode,
                         effectiveChallengeType
                     ) { mutableStateOf(false) }
+
+                    SideEffect {
+                        activeChallengeSessionStartedAt = sessionStartedAt
+                        activeChallengeType = effectiveChallengeType
+                        activeStatsAppLabel = statsAppLabel
+                        activeChallengeFinished = finishStarted
+                        activeMathSolved = mathSessionSolved
+                        activeMathErrors = mathSessionErrors
+                        activeMathProblems = mathSessionProblems
+                    }
 
                     LaunchedEffect(
                         targetPackage,
@@ -353,6 +361,10 @@ class LockActivity : FragmentActivity() {
                                         }
                                     )
                                 }
+
+                                ChallengeType.WHAT_CHANGED,
+                                ChallengeType.MUSICAL_ANIMALS,
+                                ChallengeType.WHAT_SOUNDED -> Unit
                             }
                         }
 
@@ -401,18 +413,43 @@ class LockActivity : FragmentActivity() {
 
     private fun goHome() {
         val activeIntent = currentIntent ?: intent
+        val targetPackage = activeIntent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
+        val lockMode = activeIntent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT
 
         AppDiagnostics.logEvent(
             "lock_cancelled_home",
             mapOf(
-                "target_pkg" to (
-                        activeIntent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
-                        ),
-                "lock_mode" to (
-                        activeIntent.getStringExtra(EXTRA_LOCK_MODE) ?: MODE_INSTANT
-                        )
+                "target_pkg" to targetPackage,
+                "lock_mode" to lockMode
             )
         )
+
+        if (lockMode == MODE_CHALLENGE && !activeChallengeFinished) {
+            val app = application as AppLockApplication
+            val now = System.currentTimeMillis()
+            val startedAt = activeChallengeSessionStartedAt.takeIf { it > 0L } ?: now
+            val type = activeChallengeType
+            val label = activeStatsAppLabel
+            val mathSolved = activeMathSolved
+            val mathErrors = activeMathErrors
+            val mathProblems = activeMathProblems
+            app.applicationScope.launch {
+                app.repository.recordChallengeSession(
+                    ChallengeSessionRecord(
+                        packageName = targetPackage,
+                        appLabel = label,
+                        challengeType = type,
+                        startedAt = startedAt,
+                        completedAt = now,
+                        mathSolvedCount = if (type == ChallengeType.MATH) mathSolved else null,
+                        mathErrorsCount = if (type == ChallengeType.MATH) mathErrors else null,
+                        mathProblems = if (type == ChallengeType.MATH) mathProblems else emptyList(),
+                        isUnlocked = false,
+                        abandonedCount = 1
+                    )
+                )
+            }
+        }
 
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)

@@ -68,4 +68,23 @@ class ChallengeSessionEntityTest {
         assertTrue(baseEntity.toRecord().mathProblems.isEmpty())
         assertTrue(baseEntity.copy(mathProblemsJson = null).toRecord().mathProblems.isEmpty())
     }
+
+    @Test
+    fun `roundtrips v3 session fields`() {
+        val record = ChallengeSessionRecord(
+            id = 4L,
+            packageName = "com.example.app",
+            appLabel = "Example",
+            challengeType = ChallengeType.WHAT_CHANGED,
+            startedAt = 1000L,
+            completedAt = 4000L,
+            isUnlocked = false,
+            abandonedCount = 2,
+            tasksCount = 5,
+            difficultySnapshotJson = """{"level":2}"""
+        )
+
+        val entity = ChallengeSessionEntity.fromRecord(record)
+        assertEquals(record, entity.toRecord())
+    }
 }
