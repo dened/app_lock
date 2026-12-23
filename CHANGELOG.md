@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 1.5.0 - 2026-12-23
+
 ### Added
 
 - Профили блокировки (сценарный движок State Machine): `LockProfile`, `LockStage`, `GameSelector` (`Fixed` / `Weighted` с нормализацией до 100%), `ResetPolicy` (`Daily` / `Cooldown` / `Manual`), пресеты («Мягкий старт», «Убывающий интервал», «Только арифметика»), таблицы Room v4 (`lock_profiles`, `lock_stages`, `active_lock_state`, схема `4.json`), `LockProfileRepository`, Compose-конструктор (`ProfilesListScreen`, `ProfileEditorScreen`, `StageEditorBottomSheet`) и интеграционные тесты (`LockProfileStateIntegrationTest`, `TimerBehaviorIntegrationTest`).
