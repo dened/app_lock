@@ -40,6 +40,7 @@ import com.applock.pixel.BuildConfig
 import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.data.MusicalAnimalsSettings
 import com.applock.pixel.data.WhatChangedSettings
+import com.applock.pixel.data.WhatSoundedSettings
 import com.applock.pixel.domain.MathProblemType
 import com.applock.pixel.domain.WhatChangedTaskType
 import com.applock.pixel.ui.components.DevBadge
@@ -59,7 +60,9 @@ fun SettingsTab(
     onLaunchMath: () -> Unit,
     onLaunchWhatChanged: () -> Unit,
     onUpdateMusicalAnimals: (MusicalAnimalsSettings) -> Unit = {},
-    onLaunchMusicalAnimals: () -> Unit = {}
+    onLaunchMusicalAnimals: () -> Unit = {},
+    onUpdateWhatSounded: (WhatSoundedSettings) -> Unit = {},
+    onLaunchWhatSounded: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -404,6 +407,96 @@ fun SettingsTab(
             }
         }
 
+        // What Sounded game settings
+        Card(modifier = Modifier.fillMaxWidth()) {
+            val wsSettings = settings.whatSoundedSettings.sanitized()
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Настройки «Что звучало?»",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = wsSettings.enabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateWhatSounded(wsSettings.copy(enabled = enabled))
+                        }
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Уровень: ${wsSettings.currentLevel}/${wsSettings.maxLevel} • Звёзд: ${wsSettings.requiredStars}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text("Звёзд для разблокировки: ${wsSettings.requiredStars}")
+                Slider(
+                    value = wsSettings.requiredStars.toFloat(),
+                    onValueChange = {
+                        onUpdateWhatSounded(
+                            wsSettings.copy(
+                                requiredStars = it.roundToInt().coerceIn(
+                                    WhatSoundedSettings.MIN_REQUIRED_STARS,
+                                    WhatSoundedSettings.MAX_REQUIRED_STARS
+                                )
+                            )
+                        )
+                    },
+                    valueRange = WhatSoundedSettings.MIN_REQUIRED_STARS.toFloat()..WhatSoundedSettings.MAX_REQUIRED_STARS.toFloat(),
+                    steps = WhatSoundedSettings.MAX_REQUIRED_STARS - WhatSoundedSettings.MIN_REQUIRED_STARS - 1
+                )
+
+                Text("Максимальный уровень: ${wsSettings.maxLevel}")
+                Slider(
+                    value = wsSettings.maxLevel.toFloat(),
+                    onValueChange = {
+                        val newMax = it.roundToInt().coerceIn(
+                            WhatSoundedSettings.MIN_LEVEL,
+                            WhatSoundedSettings.MAX_LEVEL
+                        )
+                        onUpdateWhatSounded(
+                            wsSettings.copy(
+                                maxLevel = newMax,
+                                currentLevel = wsSettings.currentLevel.coerceAtMost(newMax)
+                            )
+                        )
+                    },
+                    valueRange = WhatSoundedSettings.MIN_LEVEL.toFloat()..WhatSoundedSettings.MAX_LEVEL.toFloat(),
+                    steps = WhatSoundedSettings.MAX_LEVEL - WhatSoundedSettings.MIN_LEVEL - 1
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Авто-сложность")
+                        Text(
+                            text = "Менять уровень по последним 10 заданиям (≥8: +1, ≤4: −1)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = wsSettings.autoDifficulty,
+                        onCheckedChange = { enabled ->
+                            onUpdateWhatSounded(wsSettings.copy(autoDifficulty = enabled))
+                        }
+                    )
+                }
+            }
+        }
+
         // Game launch
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -442,6 +535,13 @@ fun SettingsTab(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Запустить «Музыкальные животные»")
+                }
+
+                OutlinedButton(
+                    onClick = onLaunchWhatSounded,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Запустить «Что звучало?»")
                 }
             }
         }
