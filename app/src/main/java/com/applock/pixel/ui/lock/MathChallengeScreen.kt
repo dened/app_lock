@@ -76,11 +76,10 @@ import com.applock.pixel.domain.MathProblem
 import com.applock.pixel.domain.MathProblemGenerator
 import com.applock.pixel.domain.MathProblemType
 import com.applock.pixel.ui.adaptive.adaptiveWindowLayout
+import com.applock.pixel.ui.lock.components.StarsProgressRow
+import com.applock.pixel.ui.lock.components.jsonSaver
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -110,15 +109,6 @@ private val MathProblemSaver = listSaver<MathProblem, Any>(
                 factKey = values[3] as String
             )
         }.getOrNull()
-    }
-)
-
-private val MathSessionProblemsSaver = Saver<List<MathSessionProblemRecord>, String>(
-    save = { problems -> Json.encodeToString(problems) },
-    restore = { encoded ->
-        runCatching {
-            Json.decodeFromString<List<MathSessionProblemRecord>>(encoded)
-        }.getOrDefault(emptyList())
     }
 )
 
@@ -174,7 +164,10 @@ fun MathChallengeScreen(
         mutableIntStateOf(initialSessionErrorsCount.coerceAtLeast(0))
     }
 
-    var sessionProblems by rememberSaveable(safeSettings, stateSaver = MathSessionProblemsSaver) {
+    var sessionProblems by rememberSaveable(
+        safeSettings,
+        stateSaver = jsonSaver<List<MathSessionProblemRecord>>(defaultValue = emptyList())
+    ) {
         mutableStateOf(initialSessionProblems)
     }
 
@@ -642,60 +635,19 @@ private fun MathProgressHeader(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(requiredCount) { index ->
-                val isWaitingForCurrentStar =
-                    feedback == MathFeedback.SUCCESS_WITH_STAR && !starFlightCompleted
+        val isWaitingForCurrentStar =
+            feedback == MathFeedback.SUCCESS_WITH_STAR && !starFlightCompleted
 
-                val earned =
-                    index < solvedCount &&
-                        (!isWaitingForCurrentStar || index != solvedCount - 1)
-
-                val starScale by animateFloatAsState(
-                    targetValue = if (earned) 1.15f else 0.85f,
-                    animationSpec = spring(
-                        dampingRatio = 0.45f,
-                        stiffness = 300f
-                    ),
-                    label = "star_scale_$index"
-                )
-
-                Icon(
-                    imageVector = if (earned) {
-                        Icons.Filled.Star
-                    } else {
-                        Icons.Outlined.StarOutline
-                    },
-                    contentDescription = if (earned) {
-                        "Полученная звезда"
-                    } else {
-                        "Ещё не полученная звезда"
-                    },
-                    modifier = Modifier
-                        .size(44.dp)
-                        .scale(starScale)
-                        .onGloballyPositioned { coordinates ->
-                            if (index == solvedCount - 1 && !starFlightCompleted) {
-                                val position = coordinates.positionInRoot()
-                                onTargetStarPosition(
-                                    Offset(
-                                        x = position.x + coordinates.size.width / 2f,
-                                        y = position.y + coordinates.size.height / 2f
-                                    )
-                                )
-                            }
-                        },
-                    tint = if (earned) {
-                        Color(0xFFFFB300)
-                    } else {
-                        MaterialTheme.colorScheme.outline
-                    }
-                )
+        StarsProgressRow(
+            totalStars = requiredCount,
+            earnedStars = solvedCount,
+            pendingStarIndex = if (isWaitingForCurrentStar) solvedCount - 1 else null,
+            onTargetStarPosition = { index, center ->
+                if (index == solvedCount - 1 && !starFlightCompleted) {
+                    onTargetStarPosition(center)
+                }
             }
-        }
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 

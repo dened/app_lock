@@ -21,7 +21,8 @@ data class PendingChallenge(
     val mathSessionSolvedCount: Int = 0,
     val mathSessionErrorsCount: Int = 0,
     val mathSessionProblems: List<MathSessionProblemRecord> = emptyList(),
-    val memoryGame: MemoryGameState? = null
+    val memoryGame: MemoryGameState? = null,
+    val statePayloadJson: String? = null
 ) {
     /**
      * Returns the saved math problem and solved count only if they match the current difficulty settings.

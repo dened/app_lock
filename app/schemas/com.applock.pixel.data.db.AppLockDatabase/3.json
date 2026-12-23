@@ -1,0 +1,323 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "9e6c3f741e49e0a0625c09cef93cb891",
+    "entities": [
+      {
+        "tableName": "challenge_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `packageName` TEXT NOT NULL, `appLabel` TEXT NOT NULL, `challengeType` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `completedAt` INTEGER NOT NULL, `mathSolvedCount` INTEGER, `mathErrorsCount` INTEGER, `memoryFlipsCount` INTEGER, `memoryIdealFlips` INTEGER, `mathProblemsJson` TEXT, `isUnlocked` INTEGER NOT NULL, `abandonedCount` INTEGER NOT NULL, `tasksCount` INTEGER NOT NULL, `difficultySnapshotJson` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "packageName",
+            "columnName": "packageName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "appLabel",
+            "columnName": "appLabel",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "challengeType",
+            "columnName": "challengeType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "completedAt",
+            "columnName": "completedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mathSolvedCount",
+            "columnName": "mathSolvedCount",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mathErrorsCount",
+            "columnName": "mathErrorsCount",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "memoryFlipsCount",
+            "columnName": "memoryFlipsCount",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "memoryIdealFlips",
+            "columnName": "memoryIdealFlips",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mathProblemsJson",
+            "columnName": "mathProblemsJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isUnlocked",
+            "columnName": "isUnlocked",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "abandonedCount",
+            "columnName": "abandonedCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tasksCount",
+            "columnName": "tasksCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "difficultySnapshotJson",
+            "columnName": "difficultySnapshotJson",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_challenge_sessions_startedAt",
+            "unique": false,
+            "columnNames": [
+              "startedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_challenge_sessions_startedAt` ON `${TABLE_NAME}` (`startedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "math_fact_progress",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`factKey` TEXT NOT NULL, `shownCount` INTEGER NOT NULL, `solvedCount` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, `errors` INTEGER NOT NULL, `correctFirstTry` INTEGER NOT NULL, `successStreak` INTEGER NOT NULL, `lastSolvedAt` INTEGER, `nextReviewAt` INTEGER, `recentResultsCsv` TEXT NOT NULL, PRIMARY KEY(`factKey`))",
+        "fields": [
+          {
+            "fieldPath": "factKey",
+            "columnName": "factKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shownCount",
+            "columnName": "shownCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "solvedCount",
+            "columnName": "solvedCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attempts",
+            "columnName": "attempts",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "errors",
+            "columnName": "errors",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "correctFirstTry",
+            "columnName": "correctFirstTry",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "successStreak",
+            "columnName": "successStreak",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSolvedAt",
+            "columnName": "lastSolvedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "nextReviewAt",
+            "columnName": "nextReviewAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "recentResultsCsv",
+            "columnName": "recentResultsCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "factKey"
+          ]
+        }
+      },
+      {
+        "tableName": "challenge_task_records",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sessionId` INTEGER NOT NULL, `challengeType` TEXT NOT NULL, `taskType` TEXT, `difficultyLevel` INTEGER, `difficultyParamsJson` TEXT, `isCorrect` INTEGER NOT NULL, `firstTry` INTEGER NOT NULL, `isAbandoned` INTEGER NOT NULL, `isGuess` INTEGER NOT NULL, `firstTapMs` INTEGER, `responseMs` INTEGER, `replayCount` INTEGER NOT NULL, `confusionExpected` TEXT, `confusionSelected` TEXT, `createdAt` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "challengeType",
+            "columnName": "challengeType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "taskType",
+            "columnName": "taskType",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "difficultyLevel",
+            "columnName": "difficultyLevel",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "difficultyParamsJson",
+            "columnName": "difficultyParamsJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isCorrect",
+            "columnName": "isCorrect",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstTry",
+            "columnName": "firstTry",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isAbandoned",
+            "columnName": "isAbandoned",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isGuess",
+            "columnName": "isGuess",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstTapMs",
+            "columnName": "firstTapMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "responseMs",
+            "columnName": "responseMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "replayCount",
+            "columnName": "replayCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confusionExpected",
+            "columnName": "confusionExpected",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "confusionSelected",
+            "columnName": "confusionSelected",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_challenge_task_records_challengeType_createdAt",
+            "unique": false,
+            "columnNames": [
+              "challengeType",
+              "createdAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_challenge_task_records_challengeType_createdAt` ON `${TABLE_NAME}` (`challengeType`, `createdAt`)"
+          },
+          {
+            "name": "index_challenge_task_records_challengeType_difficultyLevel_createdAt",
+            "unique": false,
+            "columnNames": [
+              "challengeType",
+              "difficultyLevel",
+              "createdAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_challenge_task_records_challengeType_difficultyLevel_createdAt` ON `${TABLE_NAME}` (`challengeType`, `difficultyLevel`, `createdAt`)"
+          },
+          {
+            "name": "index_challenge_task_records_sessionId",
+            "unique": false,
+            "columnNames": [
+              "sessionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_challenge_task_records_sessionId` ON `${TABLE_NAME}` (`sessionId`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9e6c3f741e49e0a0625c09cef93cb891')"
+    ]
+  }
+}

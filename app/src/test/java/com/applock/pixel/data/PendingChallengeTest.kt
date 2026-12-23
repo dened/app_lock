@@ -275,4 +275,18 @@ class PendingChallengeTest {
         assertEquals(solvedProblems, decoded.mathSessionProblems)
         assertEquals("5 + 3 = 8", decoded.mathSessionProblems[1].formattedWithAnswer)
     }
+
+    @Test
+    fun `roundtrips generic statePayloadJson`() {
+        val payload = """{"round":3,"score":2}"""
+        val pending = PendingChallenge(
+            packageName = "example",
+            challengeType = ChallengeType.WHAT_CHANGED,
+            statePayloadJson = payload
+        )
+
+        val decoded = json.decodeFromString<PendingChallenge>(json.encodeToString(pending))
+        assertEquals(pending, decoded)
+        assertEquals(payload, decoded.statePayloadJson)
+    }
 }

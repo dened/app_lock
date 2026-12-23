@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.applock.pixel.data.ChallengeRegistry
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.TimedAppRule
 import com.applock.pixel.ui.InstalledAppInfo
@@ -102,11 +103,11 @@ fun TimedLockTab(
                             )
                             if (rule != null) {
                                 val types = rule.resolvedChallengeTypes()
-                                val modeName = when {
-                                    types.size > 1 -> "Арифметика / Мемо ${memoryColumns}×${memoryRows} (случайно)"
-                                    ChallengeType.MATH in types -> "Арифметика"
-                                    else -> "Мемо ${memoryColumns}×${memoryRows}"
-                                }
+                                val modeName = formatChallengeTypesLabel(
+                                    types = types,
+                                    memoryColumns = memoryColumns,
+                                    memoryRows = memoryRows
+                                )
                                 Text(
                                     text = "Каждые ${rule.intervalMinutes} мин • $modeName",
                                     style = MaterialTheme.typography.bodySmall,
@@ -208,32 +209,26 @@ private fun EditTimedRuleDialog(
                     style = MaterialTheme.typography.titleSmall
                 )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { toggleType(ChallengeType.MATH) }
-                        .padding(vertical = 4.dp)
-                ) {
-                    Checkbox(
-                        checked = ChallengeType.MATH in selectedTypes,
-                        onCheckedChange = { toggleType(ChallengeType.MATH) }
-                    )
-                    Text("Арифметика (сложение)")
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { toggleType(ChallengeType.MEMORY) }
-                        .padding(vertical = 4.dp)
-                ) {
-                    Checkbox(
-                        checked = ChallengeType.MEMORY in selectedTypes,
-                        onCheckedChange = { toggleType(ChallengeType.MEMORY) }
-                    )
-                    Text("Игра в Мемо ${memoryColumns}×${memoryRows} (эмодзи)")
+                ChallengeRegistry.playable.forEach { type ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { toggleType(type) }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Checkbox(
+                            checked = type in selectedTypes,
+                            onCheckedChange = { toggleType(type) }
+                        )
+                        Text(
+                            formatChallengeOptionLabel(
+                                type = type,
+                                memoryColumns = memoryColumns,
+                                memoryRows = memoryRows
+                            )
+                        )
+                    }
                 }
 
                 if (selectedTypes.size > 1) {
@@ -275,4 +270,35 @@ private fun EditTimedRuleDialog(
             }
         }
     )
+}
+
+private fun formatChallengeTypesLabel(
+    types: Set<ChallengeType>,
+    memoryColumns: Int,
+    memoryRows: Int
+): String {
+    val ordered = ChallengeRegistry.all
+        .map { it.type }
+        .filter { it in types }
+    if (ordered.isEmpty()) return ChallengeRegistry.displayName(ChallengeType.MATH)
+    val names = ordered.joinToString(" / ") { type ->
+        if (type == ChallengeType.MEMORY) {
+            "${ChallengeRegistry.displayName(type)} ${memoryColumns}×${memoryRows}"
+        } else {
+            ChallengeRegistry.displayName(type)
+        }
+    }
+    return if (ordered.size > 1) "$names (случайно)" else names
+}
+
+private fun formatChallengeOptionLabel(
+    type: ChallengeType,
+    memoryColumns: Int,
+    memoryRows: Int
+): String = when (type) {
+    ChallengeType.MATH -> "${ChallengeRegistry.displayName(type)} (сложение)"
+    ChallengeType.MEMORY -> "Игра в ${ChallengeRegistry.displayName(type)} ${memoryColumns}×${memoryRows} (эмодзи)"
+    ChallengeType.WHAT_CHANGED,
+    ChallengeType.MUSICAL_ANIMALS,
+    ChallengeType.WHAT_SOUNDED -> ChallengeRegistry.displayName(type)
 }

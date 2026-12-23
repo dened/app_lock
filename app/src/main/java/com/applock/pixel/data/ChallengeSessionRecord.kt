@@ -30,7 +30,11 @@ data class ChallengeSessionRecord(
     val mathErrorsCount: Int? = null,
     val memoryFlipsCount: Int? = null,
     val memoryIdealFlips: Int? = null,
-    val mathProblems: List<MathSessionProblemRecord> = emptyList()
+    val mathProblems: List<MathSessionProblemRecord> = emptyList(),
+    val isUnlocked: Boolean = true,
+    val abandonedCount: Int = 0,
+    val tasksCount: Int = 0,
+    val difficultySnapshotJson: String? = null
 ) {
     val durationMillis: Long
         get() = (completedAt - startedAt).coerceAtLeast(0L)

@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.applock.pixel.data.db.AppLockDatabase
 import com.applock.pixel.data.db.ChallengeSessionEntity
+import com.applock.pixel.data.db.ChallengeTaskRecordEntity
 import com.applock.pixel.data.db.MathFactProgressEntity
 import com.applock.pixel.domain.MathProblem
 import com.applock.pixel.domain.MemoryGameState
@@ -29,12 +30,6 @@ import java.security.MessageDigest
 
 private val Context.dataStore: DataStore<Preferences> by
 preferencesDataStore(name = "app_lock_prefs")
-
-@Serializable
-enum class ChallengeType {
-    MATH,
-    MEMORY
-}
 
 @Serializable
 data class TimedAppRule(
@@ -98,6 +93,7 @@ class AppLockRepository(private val context: Context) {
     }
     private val challengeSessionDao by lazy { database.challengeSessionDao() }
     private val mathFactProgressDao by lazy { database.mathFactProgressDao() }
+    private val challengeTaskRecordDao by lazy { database.challengeTaskRecordDao() }
     private val migrationMutex = Mutex()
 
     private object Keys {
@@ -351,6 +347,32 @@ class AppLockRepository(private val context: Context) {
         }
     }
 
+    suspend fun savePendingChallengeState(
+        packageName: String,
+        challengeType: ChallengeType,
+        statePayloadJson: String
+    ) {
+        if (packageName.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val pendingMap = decodePendingChallenges(
+                prefs[Keys.PENDING_CHALLENGES_JSON]
+            ).toMutableMap()
+            val current = pendingMap[packageName]?.takeIf {
+                it.challengeType == challengeType
+            }
+            if (current != null && current.statePayloadJson == statePayloadJson) {
+                return@edit
+            }
+            pendingMap[packageName] = current?.copy(statePayloadJson = statePayloadJson)
+                ?: PendingChallenge(
+                    packageName = packageName,
+                    challengeType = challengeType,
+                    statePayloadJson = statePayloadJson
+                )
+            prefs[Keys.PENDING_CHALLENGES_JSON] = json.encodeToString(pendingMap)
+        }
+    }
+
     suspend fun clearPendingChallenge(packageName: String) {
         if (packageName.isBlank()) return
         context.dataStore.edit { prefs ->
@@ -422,18 +444,51 @@ class AppLockRepository(private val context: Context) {
     }
 
     /**
-     * Сохраняет завершённую сессию миниигры в Room.
+     * Сохраняет завершённую или незавершённую сессию миниигры в Room.
      */
     suspend fun recordChallengeSession(record: ChallengeSessionRecord) {
         challengeSessionDao.insert(ChallengeSessionEntity.fromRecord(record))
     }
 
     /**
-     * Полностью очищает историю миниигр и статистику по математическим примерам.
+     * Сохраняет запись об отдельном задании миниигры в Room.
+     */
+    suspend fun recordChallengeTask(record: ChallengeTaskRecordEntity): Long {
+        return challengeTaskRecordDao.insert(record)
+    }
+
+    val challengeTaskRecordsFlow: Flow<List<ChallengeTaskRecordEntity>>
+        get() = challengeTaskRecordDao.observeAll()
+
+    fun observeTaskRecordsByGameSince(
+        challengeType: ChallengeType,
+        sinceMs: Long
+    ): Flow<List<ChallengeTaskRecordEntity>> =
+        challengeTaskRecordDao.observeByGameSince(
+            challengeType = challengeType.name,
+            sinceMs = sinceMs
+        )
+
+    fun observeLastCompletedTasksForGameAndLevel(
+        challengeType: ChallengeType,
+        difficultyLevel: Int,
+        sinceMs: Long = 0L,
+        limit: Int = 10
+    ): Flow<List<ChallengeTaskRecordEntity>> =
+        challengeTaskRecordDao.observeLastCompletedForGameAndLevel(
+            challengeType = challengeType.name,
+            difficultyLevel = difficultyLevel,
+            sinceMs = sinceMs,
+            limit = limit
+        )
+
+    /**
+     * Полностью очищает историю миниигр, записи заданий и статистику по математическим примерам.
      */
     suspend fun clearStatistics() {
         ensureMathProgressMigrated()
         challengeSessionDao.clearAll()
+        challengeTaskRecordDao.deleteAll()
         mathFactProgressDao.clearAll()
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.MATH_PROGRESS_JSON)

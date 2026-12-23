@@ -25,7 +25,11 @@ data class ChallengeSessionEntity(
     val mathErrorsCount: Int? = null,
     val memoryFlipsCount: Int? = null,
     val memoryIdealFlips: Int? = null,
-    val mathProblemsJson: String? = null
+    val mathProblemsJson: String? = null,
+    val isUnlocked: Boolean = true,
+    val abandonedCount: Int = 0,
+    val tasksCount: Int = 0,
+    val difficultySnapshotJson: String? = null
 ) {
     fun toRecord(): ChallengeSessionRecord {
         val type = runCatching { ChallengeType.valueOf(challengeType) }
@@ -49,7 +53,11 @@ data class ChallengeSessionEntity(
             mathErrorsCount = mathErrorsCount,
             memoryFlipsCount = memoryFlipsCount,
             memoryIdealFlips = memoryIdealFlips,
-            mathProblems = mathProblems
+            mathProblems = mathProblems,
+            isUnlocked = isUnlocked,
+            abandonedCount = abandonedCount,
+            tasksCount = tasksCount,
+            difficultySnapshotJson = difficultySnapshotJson
         )
     }
 
@@ -72,7 +80,11 @@ data class ChallengeSessionEntity(
                     json.encodeToString(record.mathProblems)
                 } else {
                     null
-                }
+                },
+                isUnlocked = record.isUnlocked,
+                abandonedCount = record.abandonedCount,
+                tasksCount = record.tasksCount,
+                difficultySnapshotJson = record.difficultySnapshotJson
             )
     }
 }
