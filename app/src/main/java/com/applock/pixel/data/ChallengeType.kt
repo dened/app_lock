@@ -45,16 +45,16 @@ object ChallengeRegistry {
         ),
         ChallengeMetadata(
             type = ChallengeType.MUSICAL_ANIMALS,
-            displayName = "Музыкальные зверята",
+            displayName = "Музыкальные животные",
             requiresAudio = true,
-            defaultStars = 5,
-            isPlayable = false
+            defaultStars = 3,
+            isPlayable = true
         ),
         ChallengeMetadata(
             type = ChallengeType.WHAT_SOUNDED,
-            displayName = "Что прозвучало?",
+            displayName = "Что звучало?",
             requiresAudio = true,
-            defaultStars = 5,
+            defaultStars = 3,
             isPlayable = false
         )
     )

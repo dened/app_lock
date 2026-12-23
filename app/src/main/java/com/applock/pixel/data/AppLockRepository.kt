@@ -57,6 +57,7 @@ data class AppLockSettings(
     val memoryColumns: Int = 5,
     val memoryRows: Int = 6,
     val whatChangedSettings: WhatChangedSettings = WhatChangedSettings(),
+    val musicalAnimalsSettings: MusicalAnimalsSettings = MusicalAnimalsSettings(),
     val protectSystemSettings: Boolean = true,
     val onboardingCompleted: Boolean = false
 ) {
@@ -115,6 +116,7 @@ class AppLockRepository(private val context: Context) {
         val MEMORY_ROWS = intPreferencesKey("memory_rows")
 
         val WHAT_CHANGED_SETTINGS_JSON = stringPreferencesKey("what_changed_settings_json")
+        val MUSICAL_ANIMALS_SETTINGS_JSON = stringPreferencesKey("musical_animals_settings_json")
 
         val PROTECT_SETTINGS = booleanPreferencesKey("protect_system_settings")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -150,6 +152,7 @@ class AppLockRepository(private val context: Context) {
                 memoryColumns = (prefs[Keys.MEMORY_COLUMNS] ?: 5).coerceIn(2, 8),
                 memoryRows = (prefs[Keys.MEMORY_ROWS] ?: 6).coerceIn(2, 8),
                 whatChangedSettings = decodeWhatChangedSettings(prefs[Keys.WHAT_CHANGED_SETTINGS_JSON]),
+                musicalAnimalsSettings = decodeMusicalAnimalsSettings(prefs[Keys.MUSICAL_ANIMALS_SETTINGS_JSON]),
                 protectSystemSettings = prefs[Keys.PROTECT_SETTINGS] ?: true,
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
             )
@@ -653,6 +656,13 @@ class AppLockRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateMusicalAnimalsSettings(settings: MusicalAnimalsSettings) {
+        val safe = settings.sanitized()
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MUSICAL_ANIMALS_SETTINGS_JSON] = json.encodeToString(safe)
+        }
+    }
+
     suspend fun setProtectSystemSettings(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.PROTECT_SETTINGS] = enabled
@@ -687,6 +697,14 @@ class AppLockRepository(private val context: Context) {
         return runCatching {
             json.decodeFromString<WhatChangedSettings>(raw).sanitized()
         }.getOrDefault(WhatChangedSettings())
+    }
+
+    private fun decodeMusicalAnimalsSettings(raw: String?): MusicalAnimalsSettings {
+        if (raw.isNullOrBlank()) return MusicalAnimalsSettings()
+
+        return runCatching {
+            json.decodeFromString<MusicalAnimalsSettings>(raw).sanitized()
+        }.getOrDefault(MusicalAnimalsSettings())
     }
 
     private fun decodeMathProgress(

@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -31,8 +32,10 @@ import com.applock.pixel.data.ChallengeSessionRecord
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.MathSessionProblemRecord
 import com.applock.pixel.data.db.ChallengeTaskRecordEntity
+import com.applock.pixel.domain.MusicalAnimalsEngine
 import com.applock.pixel.domain.WhatChangedEngine
 import com.applock.pixel.domain.WhatChangedTaskType
+import com.applock.pixel.ui.audio.SoundPoolAudioPlayer
 import com.applock.pixel.ui.lock.components.jsonSaver
 import kotlinx.coroutines.launch
 
@@ -48,6 +51,8 @@ class LockActivity : FragmentActivity() {
     private var activeMathProblems: List<MathSessionProblemRecord> = emptyList()
     private var activeWhatChangedTaskType: WhatChangedTaskType? = null
     private var activeWhatChangedDifficultyJson: String? = null
+    private var activeMusicalAnimalsDifficultyJson: String? = null
+    private var activeMusicalAnimalsLevel: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -449,7 +454,103 @@ class LockActivity : FragmentActivity() {
                                     )
                                 }
 
-                                ChallengeType.MUSICAL_ANIMALS,
+                                ChallengeType.MUSICAL_ANIMALS -> {
+                                    val maSettings = settings.musicalAnimalsSettings.sanitized()
+                                    val savedMa = MusicalAnimalsEngine.decodeState(
+                                        pendingChallenge?.statePayloadJson
+                                    )?.takeIf {
+                                        MusicalAnimalsEngine.matchesSettings(it, maSettings) && !it.isCompleted
+                                    }
+                                    val audioPlayer = remember(this@LockActivity) {
+                                        SoundPoolAudioPlayer(this@LockActivity)
+                                    }
+                                    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                                    DisposableEffect(lifecycleOwner, audioPlayer) {
+                                        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                                            when (event) {
+                                                androidx.lifecycle.Lifecycle.Event.ON_STOP -> audioPlayer.stopAll()
+                                                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> audioPlayer.refreshMutedState()
+                                                else -> Unit
+                                            }
+                                        }
+                                        lifecycleOwner.lifecycle.addObserver(observer)
+                                        onDispose {
+                                            lifecycleOwner.lifecycle.removeObserver(observer)
+                                            audioPlayer.release()
+                                        }
+                                    }
+                                    MusicalAnimalsChallengeScreen(
+                                        settings = maSettings,
+                                        audioPlayer = audioPlayer,
+                                        initialGameState = savedMa,
+                                        onGameStateChanged = { gameState ->
+                                            activeMusicalAnimalsLevel = gameState.sequenceLength
+                                            activeMusicalAnimalsDifficultyJson =
+                                                MusicalAnimalsEngine.difficultyParamsJson(gameState)
+                                            if (targetPackage.isNotBlank()) {
+                                                app.applicationScope.launch {
+                                                    app.repository.savePendingChallengeState(
+                                                        packageName = targetPackage,
+                                                        challengeType = ChallengeType.MUSICAL_ANIMALS,
+                                                        statePayloadJson = MusicalAnimalsEngine.encodeState(gameState)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onTaskRecorded = { event ->
+                                            app.applicationScope.launch {
+                                                app.repository.recordChallengeTask(
+                                                    ChallengeTaskRecordEntity(
+                                                        sessionId = sessionStartedAt,
+                                                        challengeType = ChallengeType.MUSICAL_ANIMALS.name,
+                                                        difficultyLevel = event.difficultyLevel,
+                                                        difficultyParamsJson = event.difficultyParamsJson,
+                                                        isCorrect = event.isCorrect,
+                                                        firstTry = event.firstTry,
+                                                        isAbandoned = false,
+                                                        isGuess = event.isGuess,
+                                                        firstTapMs = event.firstTapMs,
+                                                        responseMs = event.responseMs,
+                                                        replayCount = event.replayCount,
+                                                        confusionExpected = event.confusionExpected,
+                                                        confusionSelected = event.confusionSelected,
+                                                        createdAt = System.currentTimeMillis()
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onCompleted = {
+                                            if (finishStarted) return@MusicalAnimalsChallengeScreen
+                                            finishStarted = true
+                                            val completedAt = System.currentTimeMillis()
+                                            AppDiagnostics.logEvent(
+                                                "lock_unlocked",
+                                                mapOf(
+                                                    "target_pkg" to targetPackage,
+                                                    "lock_mode" to lockMode,
+                                                    "method" to "musical_animals"
+                                                )
+                                            )
+                                            app.applicationScope.launch {
+                                                app.repository.recordChallengeSession(
+                                                    ChallengeSessionRecord(
+                                                        packageName = targetPackage,
+                                                        appLabel = statsAppLabel,
+                                                        challengeType = ChallengeType.MUSICAL_ANIMALS,
+                                                        startedAt = sessionStartedAt,
+                                                        completedAt = completedAt
+                                                    )
+                                                )
+                                            }
+                                            app.sessionManager.onChallengeCompleted()
+                                            scope.launch {
+                                                app.repository.clearPendingChallenge(targetPackage)
+                                                finish()
+                                            }
+                                        }
+                                    )
+                                }
+
                                 ChallengeType.WHAT_SOUNDED -> Unit
                             }
                         }
@@ -521,6 +622,8 @@ class LockActivity : FragmentActivity() {
             val mathProblems = activeMathProblems
             val wcTaskType = activeWhatChangedTaskType
             val wcDifficultyJson = activeWhatChangedDifficultyJson
+            val maDifficultyJson = activeMusicalAnimalsDifficultyJson
+            val maLevel = activeMusicalAnimalsLevel
             app.applicationScope.launch {
                 if (type == ChallengeType.WHAT_CHANGED) {
                     app.repository.recordChallengeTask(
@@ -529,6 +632,19 @@ class LockActivity : FragmentActivity() {
                             challengeType = ChallengeType.WHAT_CHANGED.name,
                             taskType = wcTaskType?.name,
                             difficultyParamsJson = wcDifficultyJson,
+                            isCorrect = false,
+                            firstTry = false,
+                            isAbandoned = true,
+                            createdAt = now
+                        )
+                    )
+                } else if (type == ChallengeType.MUSICAL_ANIMALS) {
+                    app.repository.recordChallengeTask(
+                        ChallengeTaskRecordEntity(
+                            sessionId = startedAt,
+                            challengeType = ChallengeType.MUSICAL_ANIMALS.name,
+                            difficultyLevel = maLevel,
+                            difficultyParamsJson = maDifficultyJson,
                             isCorrect = false,
                             firstTry = false,
                             isAbandoned = true,
