@@ -40,8 +40,8 @@ object ChallengeRegistry {
             type = ChallengeType.WHAT_CHANGED,
             displayName = "Что изменилось?",
             requiresAudio = false,
-            defaultStars = 5,
-            isPlayable = false
+            defaultStars = 3,
+            isPlayable = true
         ),
         ChallengeMetadata(
             type = ChallengeType.MUSICAL_ANIMALS,

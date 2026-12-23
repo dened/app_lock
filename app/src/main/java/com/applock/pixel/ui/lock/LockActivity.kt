@@ -30,6 +30,9 @@ import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.ChallengeSessionRecord
 import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.MathSessionProblemRecord
+import com.applock.pixel.data.db.ChallengeTaskRecordEntity
+import com.applock.pixel.domain.WhatChangedEngine
+import com.applock.pixel.domain.WhatChangedTaskType
 import com.applock.pixel.ui.lock.components.jsonSaver
 import kotlinx.coroutines.launch
 
@@ -43,6 +46,8 @@ class LockActivity : FragmentActivity() {
     private var activeMathSolved: Int = 0
     private var activeMathErrors: Int = 0
     private var activeMathProblems: List<MathSessionProblemRecord> = emptyList()
+    private var activeWhatChangedTaskType: WhatChangedTaskType? = null
+    private var activeWhatChangedDifficultyJson: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -362,7 +367,88 @@ class LockActivity : FragmentActivity() {
                                     )
                                 }
 
-                                ChallengeType.WHAT_CHANGED,
+                                ChallengeType.WHAT_CHANGED -> {
+                                    val wcSettings = settings.whatChangedSettings.sanitized()
+                                    val savedWc = WhatChangedEngine.decodeState(
+                                        pendingChallenge?.statePayloadJson
+                                    )?.takeIf {
+                                        WhatChangedEngine.matchesSettings(it, wcSettings) && !it.isCompleted
+                                    }
+                                    WhatChangedChallengeScreen(
+                                        appLabel = appLabel,
+                                        settings = wcSettings,
+                                        initialGameState = savedWc,
+                                        onGameStateChanged = { gameState ->
+                                            activeWhatChangedTaskType = gameState.currentTask.type
+                                            activeWhatChangedDifficultyJson =
+                                                WhatChangedEngine.difficultyParamsJson(gameState)
+                                            if (targetPackage.isNotBlank()) {
+                                                app.applicationScope.launch {
+                                                    app.repository.savePendingChallengeState(
+                                                        packageName = targetPackage,
+                                                        challengeType = ChallengeType.WHAT_CHANGED,
+                                                        statePayloadJson = WhatChangedEngine.encodeState(gameState)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onTaskTypeChanged = { type ->
+                                            activeWhatChangedTaskType = type
+                                        },
+                                        onTaskRecorded = { event ->
+                                            app.applicationScope.launch {
+                                                app.repository.recordChallengeTask(
+                                                    ChallengeTaskRecordEntity(
+                                                        sessionId = sessionStartedAt,
+                                                        challengeType = ChallengeType.WHAT_CHANGED.name,
+                                                        taskType = event.taskType.name,
+                                                        difficultyLevel = wcSettings.itemCount,
+                                                        difficultyParamsJson = event.difficultyParamsJson,
+                                                        isCorrect = event.isCorrect,
+                                                        firstTry = event.firstTry,
+                                                        isAbandoned = false,
+                                                        isGuess = event.isGuess,
+                                                        firstTapMs = event.firstTapMs,
+                                                        responseMs = event.responseMs,
+                                                        confusionExpected = event.confusionExpected,
+                                                        confusionSelected = event.confusionSelected,
+                                                        createdAt = System.currentTimeMillis()
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onCompleted = {
+                                            if (finishStarted) return@WhatChangedChallengeScreen
+                                            finishStarted = true
+                                            val completedAt = System.currentTimeMillis()
+                                            AppDiagnostics.logEvent(
+                                                "lock_unlocked",
+                                                mapOf(
+                                                    "target_pkg" to targetPackage,
+                                                    "lock_mode" to lockMode,
+                                                    "method" to "what_changed"
+                                                )
+                                            )
+                                            app.applicationScope.launch {
+                                                app.repository.recordChallengeSession(
+                                                    ChallengeSessionRecord(
+                                                        packageName = targetPackage,
+                                                        appLabel = statsAppLabel,
+                                                        challengeType = ChallengeType.WHAT_CHANGED,
+                                                        startedAt = sessionStartedAt,
+                                                        completedAt = completedAt
+                                                    )
+                                                )
+                                            }
+                                            app.sessionManager.onChallengeCompleted()
+                                            scope.launch {
+                                                app.repository.clearPendingChallenge(targetPackage)
+                                                finish()
+                                            }
+                                        }
+                                    )
+                                }
+
                                 ChallengeType.MUSICAL_ANIMALS,
                                 ChallengeType.WHAT_SOUNDED -> Unit
                             }
@@ -433,7 +519,23 @@ class LockActivity : FragmentActivity() {
             val mathSolved = activeMathSolved
             val mathErrors = activeMathErrors
             val mathProblems = activeMathProblems
+            val wcTaskType = activeWhatChangedTaskType
+            val wcDifficultyJson = activeWhatChangedDifficultyJson
             app.applicationScope.launch {
+                if (type == ChallengeType.WHAT_CHANGED) {
+                    app.repository.recordChallengeTask(
+                        ChallengeTaskRecordEntity(
+                            sessionId = startedAt,
+                            challengeType = ChallengeType.WHAT_CHANGED.name,
+                            taskType = wcTaskType?.name,
+                            difficultyParamsJson = wcDifficultyJson,
+                            isCorrect = false,
+                            firstTry = false,
+                            isAbandoned = true,
+                            createdAt = now
+                        )
+                    )
+                }
                 app.repository.recordChallengeSession(
                     ChallengeSessionRecord(
                         packageName = targetPackage,

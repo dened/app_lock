@@ -322,6 +322,11 @@ private fun MainContent(
                                             app.repository.updateMemorySettings(columns, rows)
                                         }
                                     },
+                                    onUpdateWhatChanged = { updated ->
+                                        scope.launch {
+                                            app.repository.updateWhatChangedSettings(updated)
+                                        }
+                                    },
                                     onToggleBiometric = { enabled ->
                                         scope.launch {
                                             app.repository.setBiometricEnabled(enabled)
@@ -350,6 +355,15 @@ private fun MainContent(
                                                 putExtra("extra_target_package", "")
                                                 putExtra("extra_lock_mode", "mode_challenge")
                                                 putExtra("extra_challenge_type", ChallengeType.MATH.name)
+                                            }
+                                        )
+                                    },
+                                    onLaunchWhatChanged = {
+                                        context.startActivity(
+                                            Intent(context, LockActivity::class.java).apply {
+                                                putExtra("extra_target_package", "")
+                                                putExtra("extra_lock_mode", "mode_challenge")
+                                                putExtra("extra_challenge_type", ChallengeType.WHAT_CHANGED.name)
                                             }
                                         )
                                     }

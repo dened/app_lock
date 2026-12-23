@@ -59,9 +59,19 @@ fun TimedLockTab(
         InstalledAppsLoader.filterAndSortApps(apps, query, timedRules.keys)
     }
 
+    val availableGamesLabel = remember(memoryColumns, memoryRows) {
+        ChallengeRegistry.playable.joinToString(", ") { type ->
+            if (type == ChallengeType.MEMORY) {
+                "Мемо ${memoryColumns}×${memoryRows}"
+            } else {
+                ChallengeRegistry.displayName(type)
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
-            text = "Список ожидания: при запуске любого приложения стартует общий таймер, он не сбрасывается при смене окон (пауза только при выключении экрана). Когда время выйдет, появится задание (Арифметика или Мемо ${memoryColumns}×${memoryRows}).",
+            text = "Список ожидания: при запуске любого приложения стартует общий таймер, он не сбрасывается при смене окон (пауза только при выключении экрана). Когда время выйдет, появится задание ($availableGamesLabel).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
