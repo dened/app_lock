@@ -74,16 +74,47 @@ object WhatSoundedEngine {
             else -> WhatSoundedLevelConfig(level = 5, soundCount = 3, choiceCount = 6, sameGroup = false)
         }
 
+    fun effectiveConfig(settings: WhatSoundedSettings, level: Int = settings.currentLevel): WhatSoundedLevelConfig {
+        val safe = settings.sanitized()
+        return if (safe.useCustomDifficulty) {
+            WhatSoundedLevelConfig(
+                level = level.coerceIn(WhatSoundedSettings.MIN_LEVEL, safe.maxLevel),
+                soundCount = safe.customSoundCount,
+                choiceCount = safe.customChoiceCount,
+                sameGroup = safe.customSameGroup
+            )
+        } else {
+            levelConfig(level)
+        }
+    }
+
+    fun resolveCatalog(
+        enabledGroups: Set<String>,
+        config: WhatSoundedLevelConfig,
+        baseCatalog: List<SoundItem> = SoundCatalog.items
+    ): List<SoundItem> {
+        val filtered = baseCatalog.filter { it.group in enabledGroups }
+        val hasEnough = if (config.sameGroup) {
+            filtered.groupBy { it.group }.any { it.value.size >= config.choiceCount }
+        } else {
+            filtered.size >= config.choiceCount
+        }
+        return if (hasEnough) filtered else baseCatalog
+    }
+
     fun createNewGame(
         settings: WhatSoundedSettings,
         catalog: List<SoundItem> = SoundCatalog.items,
         random: Random = Random.Default
     ): WhatSoundedGameState {
         val safe = settings.sanitized()
+        val config = effectiveConfig(safe, safe.currentLevel)
+        val effectiveCatalog = resolveCatalog(safe.enabledGroups, config, catalog)
         val (targets, choices) = generateTask(
             level = safe.currentLevel,
             previousTargetIds = emptyList(),
-            catalog = catalog,
+            catalog = effectiveCatalog,
+            configOverride = config,
             random = random
         )
         return WhatSoundedGameState(
@@ -105,9 +136,10 @@ object WhatSoundedEngine {
         level: Int,
         previousTargetIds: List<String> = emptyList(),
         catalog: List<SoundItem> = SoundCatalog.items,
+        configOverride: WhatSoundedLevelConfig? = null,
         random: Random = Random.Default
     ): Pair<List<String>, List<String>> {
-        val config = levelConfig(level)
+        val config = configOverride ?: levelConfig(level)
         val previousPrimaryTarget = previousTargetIds.firstOrNull()
 
         val selectedChoices: List<SoundItem> = if (config.sameGroup) {
@@ -221,7 +253,7 @@ object WhatSoundedEngine {
         settings: WhatSoundedSettings
     ): Boolean {
         val safe = settings.sanitized()
-        val config = levelConfig(state.level)
+        val config = effectiveConfig(safe, state.level)
         return state.requiredStars == safe.requiredStars &&
             state.maxLevel == safe.maxLevel &&
             state.level in WhatSoundedSettings.MIN_LEVEL..safe.maxLevel &&
@@ -312,6 +344,7 @@ object WhatSoundedEngine {
     fun onAdvanceToNextTask(
         state: WhatSoundedGameState,
         newLevel: Int = state.level,
+        settings: WhatSoundedSettings? = null,
         catalog: List<SoundItem> = SoundCatalog.items,
         random: Random = Random.Default
     ): WhatSoundedGameState {
@@ -320,10 +353,17 @@ object WhatSoundedEngine {
             return state
         }
         val safeLevel = newLevel.coerceIn(WhatSoundedSettings.MIN_LEVEL, state.maxLevel)
+        val config = settings?.let { effectiveConfig(it, safeLevel) }
+        val effectiveCatalog = if (settings != null && config != null) {
+            resolveCatalog(settings.sanitized().enabledGroups, config, catalog)
+        } else {
+            catalog
+        }
         val (nextTargets, nextChoices) = generateTask(
             level = safeLevel,
             previousTargetIds = state.targetSoundIds,
-            catalog = catalog,
+            catalog = effectiveCatalog,
+            configOverride = config,
             random = random
         )
         return state.copy(

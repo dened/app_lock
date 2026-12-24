@@ -1,5 +1,6 @@
 package com.applock.pixel.ui.lock
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,7 +58,8 @@ fun BiometricPatternLockScreen(
     appLabel: String,
     expectedPatternHash: String?,
     biometricEnabled: Boolean,
-    onUnlocked: () -> Unit
+    showAddToUnlockedOption: Boolean = false,
+    onUnlocked: (addToUnlocked: Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -69,11 +72,12 @@ fun BiometricPatternLockScreen(
 
     var isError by remember { mutableStateOf(false) }
     var autoPromptShown by rememberSaveable { mutableStateOf(false) }
+    var addToUnlocked by rememberSaveable { mutableStateOf(false) }
 
     val statusText = if (isError) "Неверный графический ключ" else "Введите графический ключ"
     val onPatternComplete = { pattern: List<Int> ->
         if (expectedPatternHash != null && PatternHasher.hash(pattern) == expectedPatternHash) {
-            onUnlocked()
+            onUnlocked(addToUnlocked)
         } else {
             isError = true
         }
@@ -92,7 +96,7 @@ fun BiometricPatternLockScreen(
             BiometricHelper.showBiometricPrompt(
                 activity = activity,
                 subtitle = "Разблокировать «$appLabel»",
-                onSuccess = onUnlocked
+                onSuccess = { onUnlocked(addToUnlocked) }
             )
         }
     }
@@ -112,6 +116,7 @@ fun BiometricPatternLockScreen(
                 heightDp = maxHeight.value,
                 fontScale = density.fontScale,
                 hasBiometricButton = showBiometricButton,
+                hasAddToUnlockedOption = showAddToUnlockedOption,
                 titleTextLength = appLabel.length,
                 statusTextLength = statusText.length
             )
@@ -160,7 +165,14 @@ fun BiometricPatternLockScreen(
                                 BiometricButton(
                                     activity = biometricActivity,
                                     appLabel = appLabel,
-                                    onUnlocked = onUnlocked
+                                    onUnlocked = { onUnlocked(addToUnlocked) }
+                                )
+                            }
+                            if (showAddToUnlockedOption) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AddToUnlockedCheckbox(
+                                    checked = addToUnlocked,
+                                    onCheckedChange = { addToUnlocked = it }
                                 )
                             }
                         }
@@ -223,7 +235,14 @@ fun BiometricPatternLockScreen(
                             BiometricButton(
                                 activity = biometricActivity,
                                 appLabel = appLabel,
-                                onUnlocked = onUnlocked
+                                onUnlocked = { onUnlocked(addToUnlocked) }
+                            )
+                        }
+                        if (showAddToUnlockedOption) {
+                            Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
+                            AddToUnlockedCheckbox(
+                                checked = addToUnlocked,
+                                onCheckedChange = { addToUnlocked = it }
                             )
                         }
                     }
@@ -292,5 +311,29 @@ private fun BiometricButton(
         )
         Spacer(modifier = Modifier.size(8.dp))
         Text("Биометрия")
+    }
+}
+
+@Composable
+private fun AddToUnlockedCheckbox(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+        Text(
+            text = "Добавить в разблокированные",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }

@@ -19,7 +19,14 @@ data class MathChallengeSettings(
     // MISSING_ADDEND
     val missingAddendCount: Int = 2,
     val missingAddendOptions: List<Set<Int>> = List(MAX_ADDENDS) { DEFAULT_ADDEND_RANGE },
-    val missingAddendPositions: Set<Int> = setOf(0, 1)
+    val missingAddendPositions: Set<Int> = setOf(0, 1),
+
+    // GENERATION & WEIGHTS
+    val additionWeight: Int = DEFAULT_ADDITION_WEIGHT,
+    val doublingWeight: Int = DEFAULT_DOUBLING_WEIGHT,
+    val missingAddendWeight: Int = DEFAULT_MISSING_ADDEND_WEIGHT,
+    val adaptiveEnabled: Boolean = DEFAULT_ADAPTIVE_ENABLED,
+    val allowDoublesInAddition: Boolean = DEFAULT_ALLOW_DOUBLES_IN_ADDITION
 ) {
     fun sanitized(): MathChallengeSettings {
         val safeRequired = requiredCount.coerceIn(MIN_REQUIRED, MAX_REQUIRED)
@@ -47,7 +54,10 @@ data class MathChallengeSettings(
             doublingAddendCount = safeDoublingCount,
             missingAddendCount = safeMissingCount,
             missingAddendOptions = safeMissingOptions,
-            missingAddendPositions = safeMissingPositions
+            missingAddendPositions = safeMissingPositions,
+            additionWeight = additionWeight.coerceIn(MIN_WEIGHT, MAX_WEIGHT),
+            doublingWeight = doublingWeight.coerceIn(MIN_WEIGHT, MAX_WEIGHT),
+            missingAddendWeight = missingAddendWeight.coerceIn(MIN_WEIGHT, MAX_WEIGHT)
         )
     }
 
@@ -85,6 +95,13 @@ data class MathChallengeSettings(
         const val MIN_DOUBLING_MAX = 2
         const val MAX_DOUBLING_MAX = 50
         const val MAX_SELECTABLE_NUMBER = 20
+        const val MIN_WEIGHT = 1
+        const val MAX_WEIGHT = 100
+        const val DEFAULT_ADDITION_WEIGHT = 50
+        const val DEFAULT_DOUBLING_WEIGHT = 30
+        const val DEFAULT_MISSING_ADDEND_WEIGHT = 20
+        const val DEFAULT_ADAPTIVE_ENABLED = true
+        const val DEFAULT_ALLOW_DOUBLES_IN_ADDITION = false
         val DEFAULT_ADDEND_RANGE: Set<Int> = (1..7).toSet()
 
         fun fromLegacy(

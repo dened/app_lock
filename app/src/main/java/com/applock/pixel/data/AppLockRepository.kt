@@ -56,6 +56,7 @@ data class AppLockSettings(
     val mathSettings: MathChallengeSettings = MathChallengeSettings(),
     val memoryColumns: Int = 5,
     val memoryRows: Int = 6,
+    val memorySettings: MemorySettings = MemorySettings(),
     val whatChangedSettings: WhatChangedSettings = WhatChangedSettings(),
     val musicalAnimalsSettings: MusicalAnimalsSettings = MusicalAnimalsSettings(),
     val whatSoundedSettings: WhatSoundedSettings = WhatSoundedSettings(),
@@ -115,6 +116,7 @@ class AppLockRepository(private val context: Context) {
 
         val MEMORY_COLUMNS = intPreferencesKey("memory_columns")
         val MEMORY_ROWS = intPreferencesKey("memory_rows")
+        val MEMORY_SETTINGS_JSON = stringPreferencesKey("memory_settings_json")
 
         val WHAT_CHANGED_SETTINGS_JSON = stringPreferencesKey("what_changed_settings_json")
         val MUSICAL_ANIMALS_SETTINGS_JSON = stringPreferencesKey("musical_animals_settings_json")
@@ -141,6 +143,14 @@ class AppLockRepository(private val context: Context) {
                     requiredCount = legacyRequiredCount
                 )
 
+            val legacyMemoryColumns = (prefs[Keys.MEMORY_COLUMNS] ?: 5).coerceIn(2, 8)
+            val legacyMemoryRows = (prefs[Keys.MEMORY_ROWS] ?: 6).coerceIn(2, 8)
+            val memorySettings = decodeMemorySettings(prefs[Keys.MEMORY_SETTINGS_JSON])
+                ?: MemorySettings(
+                    columns = legacyMemoryColumns,
+                    rows = legacyMemoryRows
+                ).sanitized()
+
             AppLockSettings(
                 lockingEnabled = prefs[Keys.LOCKING_ENABLED] ?: false,
                 instantUnlockedPackages = prefs[Keys.INSTANT_UNLOCKED] ?: emptySet(),
@@ -151,8 +161,9 @@ class AppLockRepository(private val context: Context) {
                 mathAddendCount = legacyAddendCount,
                 mathRequiredCount = mathSettings.requiredCount,
                 mathSettings = mathSettings,
-                memoryColumns = (prefs[Keys.MEMORY_COLUMNS] ?: 5).coerceIn(2, 8),
-                memoryRows = (prefs[Keys.MEMORY_ROWS] ?: 6).coerceIn(2, 8),
+                memoryColumns = memorySettings.columns,
+                memoryRows = memorySettings.rows,
+                memorySettings = memorySettings,
                 whatChangedSettings = decodeWhatChangedSettings(prefs[Keys.WHAT_CHANGED_SETTINGS_JSON]),
                 musicalAnimalsSettings = decodeMusicalAnimalsSettings(prefs[Keys.MUSICAL_ANIMALS_SETTINGS_JSON]),
                 whatSoundedSettings = decodeWhatSoundedSettings(prefs[Keys.WHAT_SOUNDED_SETTINGS_JSON]),
@@ -674,9 +685,24 @@ class AppLockRepository(private val context: Context) {
     }
 
     suspend fun updateMemorySettings(columns: Int, rows: Int) {
+        val safeCols = columns.coerceIn(2, 8)
+        val safeRows = rows.coerceIn(2, 8)
         context.dataStore.edit { prefs ->
-            prefs[Keys.MEMORY_COLUMNS] = columns.coerceIn(2, 8)
-            prefs[Keys.MEMORY_ROWS] = rows.coerceIn(2, 8)
+            val current = decodeMemorySettings(prefs[Keys.MEMORY_SETTINGS_JSON])
+                ?: MemorySettings(columns = safeCols, rows = safeRows)
+            val updated = current.copy(columns = safeCols, rows = safeRows).sanitized()
+            prefs[Keys.MEMORY_COLUMNS] = updated.columns
+            prefs[Keys.MEMORY_ROWS] = updated.rows
+            prefs[Keys.MEMORY_SETTINGS_JSON] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun updateMemorySettings(settings: MemorySettings) {
+        val safe = settings.sanitized()
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MEMORY_COLUMNS] = safe.columns
+            prefs[Keys.MEMORY_ROWS] = safe.rows
+            prefs[Keys.MEMORY_SETTINGS_JSON] = json.encodeToString(safe)
         }
     }
 
@@ -745,6 +771,14 @@ class AppLockRepository(private val context: Context) {
 
         return runCatching {
             json.decodeFromString<MathChallengeSettings>(raw).sanitized()
+        }.getOrNull()
+    }
+
+    private fun decodeMemorySettings(raw: String?): MemorySettings? {
+        if (raw.isNullOrBlank()) return null
+
+        return runCatching {
+            json.decodeFromString<MemorySettings>(raw).sanitized()
         }.getOrNull()
     }
 

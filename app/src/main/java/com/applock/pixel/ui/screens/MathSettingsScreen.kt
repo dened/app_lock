@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,6 +76,14 @@ fun MathSettingsScreen(
                             contentDescription = "Назад"
                         )
                     }
+                },
+                actions = {
+                    IconButton(onClick = { onUpdate(MathChallengeSettings()) }) {
+                        Icon(
+                            imageVector = Icons.Default.RestartAlt,
+                            contentDescription = "Сбросить по умолчанию"
+                        )
+                    }
                 }
             )
         }
@@ -119,6 +128,46 @@ fun MathSettingsScreen(
                         valueRange = 1f..5f,
                         steps = 3
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SwitchSettingRow(
+                        title = "Адаптивный подбор примеров",
+                        subtitle = "Чаще давать новые примеры и примеры с ошибками (интервальное повторение)",
+                        checked = safe.adaptiveEnabled,
+                        onCheckedChange = { onUpdate(safe.copy(adaptiveEnabled = it)) }
+                    )
+                }
+            }
+
+            // Weights when multiple types are enabled
+            if (safe.enabledTypes.size > 1) {
+                SettingsSectionCard(
+                    title = "Частота типов примеров (веса)",
+                    subtitle = "Определяет, как часто выпадает каждый включённый тип"
+                ) {
+                    if (MathProblemType.ADDITION in safe.enabledTypes) {
+                        IntSliderSetting(
+                            label = "Вес сложения",
+                            value = safe.additionWeight,
+                            range = MathChallengeSettings.MIN_WEIGHT..MathChallengeSettings.MAX_WEIGHT,
+                            onValueChange = { onUpdate(safe.copy(additionWeight = it)) }
+                        )
+                    }
+                    if (MathProblemType.DOUBLING in safe.enabledTypes) {
+                        IntSliderSetting(
+                            label = "Вес удвоения",
+                            value = safe.doublingWeight,
+                            range = MathChallengeSettings.MIN_WEIGHT..MathChallengeSettings.MAX_WEIGHT,
+                            onValueChange = { onUpdate(safe.copy(doublingWeight = it)) }
+                        )
+                    }
+                    if (MathProblemType.MISSING_ADDEND in safe.enabledTypes) {
+                        IntSliderSetting(
+                            label = "Вес пропущенного слагаемого",
+                            value = safe.missingAddendWeight,
+                            range = MathChallengeSettings.MIN_WEIGHT..MathChallengeSettings.MAX_WEIGHT,
+                            onValueChange = { onUpdate(safe.copy(missingAddendWeight = it)) }
+                        )
+                    }
                 }
             }
 
@@ -206,6 +255,16 @@ fun MathSettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+
+                        if (safe.additionAddendCount == 2) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SwitchSettingRow(
+                                title = "Разрешить одинаковые слагаемые",
+                                subtitle = "Например: 4 + 4 = ? в обычном сложении",
+                                checked = safe.allowDoublesInAddition,
+                                onCheckedChange = { onUpdate(safe.copy(allowDoublesInAddition = it)) }
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(8.dp))
                         for (slotIndex in 0 until safe.additionAddendCount) {

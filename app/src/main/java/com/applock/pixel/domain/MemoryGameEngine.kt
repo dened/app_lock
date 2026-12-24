@@ -59,6 +59,7 @@ object MemoryGameEngine {
     fun createNewGame(
         columns: Int = MemoryGameState.DEFAULT_COLUMNS,
         rows: Int = MemoryGameState.DEFAULT_ROWS,
+        enabledCategories: Set<EmojiCategory> = EmojiCategory.entries.toSet(),
         random: Random = Random.Default
     ): MemoryGameState {
         val safeCols = columns.coerceIn(MemoryGameState.MIN_COLUMNS, MemoryGameState.MAX_COLUMNS)
@@ -67,7 +68,17 @@ object MemoryGameEngine {
         val totalPairs = totalCards / 2
         val hasGift = totalCards % 2 != 0
 
-        val chosen = emojiPool.shuffled(random).take(totalPairs)
+        val preferred = EmojiCatalog.items
+            .filter { it.category in enabledCategories }
+            .map { it.emoji }
+            .ifEmpty { emojiPool }
+        val chosen = if (preferred.size >= totalPairs) {
+            preferred.shuffled(random).take(totalPairs)
+        } else {
+            val preferredSet = preferred.toSet()
+            val fallback = emojiPool.filter { it !in preferredSet }.shuffled(random)
+            (preferred.shuffled(random) + fallback).take(totalPairs)
+        }
         val baseCards = (chosen + chosen).map { emoji ->
             MemoryCard(id = 0, emoji = emoji)
         } + if (hasGift) {

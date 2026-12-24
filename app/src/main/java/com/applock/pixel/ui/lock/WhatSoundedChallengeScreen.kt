@@ -108,6 +108,10 @@ fun WhatSoundedChallengeScreen(
     var gameState by rememberSaveable(
         safeSettings.requiredStars,
         safeSettings.maxLevel,
+        safeSettings.useCustomDifficulty,
+        safeSettings.customSoundCount,
+        safeSettings.customChoiceCount,
+        safeSettings.customSameGroup,
         stateSaver = jsonSaver<WhatSoundedGameState>()
     ) {
         mutableStateOf(
@@ -163,7 +167,7 @@ fun WhatSoundedChallengeScreen(
     ) {
         if (gameState.phase != WhatSoundedPhase.LISTENING) return@LaunchedEffect
 
-        delay(WhatSoundedEngine.INITIAL_LISTEN_DELAY_MS)
+        delay(safeSettings.initialListenDelayMs)
 
         val targetResIds = gameState.targetSoundIds.mapNotNull { SoundCatalog.byId(it)?.soundResId }
         if (targetResIds.isEmpty()) {
@@ -174,7 +178,7 @@ fun WhatSoundedChallengeScreen(
 
         audioPlayer.playSequence(
             resIds = targetResIds,
-            gapMs = WhatSoundedEngine.SOUND_GAP_MS,
+            gapMs = safeSettings.soundGapMs,
             onFinished = {
                 coroutineScope.launch {
                     if (choosingEnteredAtMs == 0L) {
@@ -201,10 +205,10 @@ fun WhatSoundedChallengeScreen(
         if (targetResIds.isNotEmpty()) {
             audioPlayer.playSequence(
                 resIds = targetResIds,
-                gapMs = WhatSoundedEngine.SOUND_GAP_MS
+                gapMs = safeSettings.soundGapMs
             )
         }
-        delay(WhatSoundedEngine.CORRECT_DISPLAY_MS)
+        delay(safeSettings.correctDisplayMs)
 
         if (gameState.isCompleted) {
             if (!completionEmitted) {
@@ -216,7 +220,8 @@ fun WhatSoundedChallengeScreen(
             firstTapMs = null
             gameState = WhatSoundedEngine.onAdvanceToNextTask(
                 state = gameState,
-                newLevel = safeSettings.currentLevel
+                newLevel = safeSettings.currentLevel,
+                settings = safeSettings
             )
         }
     }
@@ -229,16 +234,17 @@ fun WhatSoundedChallengeScreen(
         if (targetResIds.isNotEmpty()) {
             audioPlayer.playSequence(
                 resIds = targetResIds,
-                gapMs = WhatSoundedEngine.SOUND_GAP_MS
+                gapMs = safeSettings.soundGapMs
             )
         }
-        delay(WhatSoundedEngine.WRONG_DISPLAY_MS)
+        delay(safeSettings.wrongDisplayMs)
 
         choosingEnteredAtMs = 0L
         firstTapMs = null
         gameState = WhatSoundedEngine.onAdvanceToNextTask(
             state = gameState,
-            newLevel = safeSettings.currentLevel
+            newLevel = safeSettings.currentLevel,
+            settings = safeSettings
         )
     }
 

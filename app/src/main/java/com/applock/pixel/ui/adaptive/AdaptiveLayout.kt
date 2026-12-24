@@ -74,6 +74,7 @@ fun calculatePatternLockLayout(
     heightDp: Float,
     fontScale: Float = 1f,
     hasBiometricButton: Boolean = true,
+    hasAddToUnlockedOption: Boolean = false,
     titleTextLength: Int = 20,
     statusTextLength: Int = 24
 ): PatternLockLayout {
@@ -115,8 +116,13 @@ fun calculatePatternLockLayout(
     } else {
         0f
     }
+    val addToUnlockedHeight = if (hasAddToUnlockedOption) {
+        (if (compact) 8f else 12f) + maxOf(40f, 20f * safeFontScale + 16f)
+    } else {
+        0f
+    }
     val reservedHeight = verticalPadding * 2f + iconSize + topSpacer + titleHeight +
-        titleSpacer + statusHeight + statusSpacer + bioHeight
+        titleSpacer + statusHeight + statusSpacer + bioHeight + addToUnlockedHeight
     val availableWidth = (safeWidth - horizontalPadding * 2f).coerceAtLeast(0f)
     val availableHeight = (safeHeight - reservedHeight).coerceAtLeast(0f)
     val size = minOf(PATTERN_LOCK_MAX_SIZE_DP, availableWidth, availableHeight)

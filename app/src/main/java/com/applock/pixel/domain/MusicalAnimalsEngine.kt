@@ -75,7 +75,7 @@ object MusicalAnimalsEngine {
 
     fun createNewGame(
         settings: MusicalAnimalsSettings,
-        allAnimalIds: List<String> = DEFAULT_ANIMAL_IDS,
+        allAnimalIds: List<String> = settings.sanitized().enabledAnimalIds.toList(),
         random: Random = Random.Default
     ): MusicalAnimalsGameState {
         val safe = settings.sanitized()
@@ -87,6 +87,7 @@ object MusicalAnimalsEngine {
             boardAnimalIds = boardIds,
             length = safe.sequenceLength,
             previousSequence = null,
+            maxConsecutiveSame = safe.maxConsecutiveSameAnimal,
             random = random
         )
         return MusicalAnimalsGameState(
@@ -109,8 +110,13 @@ object MusicalAnimalsEngine {
         boardAnimalIds: List<String>,
         length: Int,
         previousSequence: List<String>? = null,
+        maxConsecutiveSame: Int = MAX_CONSECUTIVE_SAME_ANIMAL,
         random: Random = Random.Default
     ): List<String> {
+        val safeMaxConsecutive = maxConsecutiveSame.coerceIn(
+            MusicalAnimalsSettings.MIN_CONSECUTIVE_SAME,
+            MusicalAnimalsSettings.MAX_CONSECUTIVE_SAME
+        )
         val safeLength = length.coerceIn(
             MusicalAnimalsSettings.MIN_SEQUENCE_LENGTH,
             MusicalAnimalsSettings.MAX_SEQUENCE_LENGTH
@@ -120,21 +126,21 @@ object MusicalAnimalsEngine {
         }
 
         repeat(64) {
-            val candidate = buildConstrainedSequence(boardAnimalIds, safeLength, random)
+            val candidate = buildConstrainedSequence(boardAnimalIds, safeLength, safeMaxConsecutive, random)
             if (candidate != previousSequence) {
                 return candidate
             }
         }
 
         // Deterministic fallback if random generation collided every time
-        val fallback = buildConstrainedSequence(boardAnimalIds, safeLength, random).toMutableList()
+        val fallback = buildConstrainedSequence(boardAnimalIds, safeLength, safeMaxConsecutive, random).toMutableList()
         if (fallback == previousSequence) {
             val lastIndex = fallback.lastIndex
             val banned = buildSet {
                 add(fallback[lastIndex])
-                if (lastIndex >= MAX_CONSECUTIVE_SAME_ANIMAL - 1) {
+                if (lastIndex >= safeMaxConsecutive - 1) {
                     val prev = fallback[lastIndex - 1]
-                    if (lastIndex >= MAX_CONSECUTIVE_SAME_ANIMAL && fallback[lastIndex - 2] == prev) {
+                    if (lastIndex >= safeMaxConsecutive && fallback[lastIndex - safeMaxConsecutive] == prev) {
                         add(prev)
                     }
                 }
@@ -149,20 +155,21 @@ object MusicalAnimalsEngine {
     private fun buildConstrainedSequence(
         boardAnimalIds: List<String>,
         length: Int,
+        maxConsecutiveSame: Int,
         random: Random
     ): List<String> {
         val result = ArrayList<String>(length)
         for (i in 0 until length) {
             val blocked = if (
-                result.size >= MAX_CONSECUTIVE_SAME_ANIMAL &&
-                result[result.size - 1] == result[result.size - 2]
+                result.size >= maxConsecutiveSame &&
+                result.takeLast(maxConsecutiveSame).all { it == result.last() }
             ) {
-                result[result.size - 1]
+                result.last()
             } else {
                 null
             }
             val allowed = if (blocked != null) {
-                boardAnimalIds.filter { it != blocked }
+                boardAnimalIds.filter { it != blocked }.ifEmpty { boardAnimalIds }
             } else {
                 boardAnimalIds
             }
@@ -191,7 +198,8 @@ object MusicalAnimalsEngine {
 
     fun onAnimalTapped(
         state: MusicalAnimalsGameState,
-        animalId: String
+        animalId: String,
+        maxErrorsBeforeNewSequence: Int = MAX_ERRORS_BEFORE_NEW_SEQUENCE
     ): MusicalAnimalsTapResult {
         if (state.phase != MusicalAnimalsPhase.INPUT) {
             return MusicalAnimalsTapResult(state = state, isIgnored = true)
@@ -237,7 +245,7 @@ object MusicalAnimalsEngine {
 
         // Wrong tap immediately ends the current input attempt. Earned stars are never deducted.
         val updatedErrors = state.errorsOnCurrentSequence + 1
-        return if (updatedErrors < MAX_ERRORS_BEFORE_NEW_SEQUENCE) {
+        return if (updatedErrors < maxErrorsBeforeNewSequence.coerceAtLeast(1)) {
             MusicalAnimalsTapResult(
                 state = state.copy(
                     enteredSequence = emptyList(),
@@ -284,6 +292,7 @@ object MusicalAnimalsEngine {
 
     fun onAdvanceToNextSequence(
         state: MusicalAnimalsGameState,
+        maxConsecutiveSame: Int = MAX_CONSECUTIVE_SAME_ANIMAL,
         random: Random = Random.Default
     ): MusicalAnimalsGameState {
         if (state.isCompleted) return state
@@ -294,6 +303,7 @@ object MusicalAnimalsEngine {
             boardAnimalIds = state.boardAnimalIds,
             length = state.sequenceLength,
             previousSequence = state.currentSequence,
+            maxConsecutiveSame = maxConsecutiveSame,
             random = random
         )
         return state.copy(

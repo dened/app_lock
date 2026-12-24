@@ -1,5 +1,10 @@
 ## Unreleased
 
+### Added
+
+- Подробные экраны настроек для всех 5 мини-игр (`GameSettingsComponents`, `MemorySettingsScreen`, `WhatChangedSettingsScreen`, `MusicalAnimalsSettingsScreen`, `WhatSoundedSettingsScreen`, расширенный `MathSettingsScreen`), модель `MemorySettings` с обратной совместимостью с `memoryColumns`/`memoryRows`, управление весами типов и адаптивным подбором в Арифметике, предпросмотром/задержками/категориями в Мемо, таймингами/вариантами/категориями/правилом повтора в «Что изменилось?», набором животных/правилами цепочки/ошибок/таймингами в «Музыкальных животных», ручным уровнем/кастомной сложностью/группами звуков/таймингами/подсказкой в «Что звучало?», а также юнит-тесты `AllGamesSettingsTest`.
+- Опциональный чекбокс «Добавить в разблокированные» на экране `BiometricPatternLockScreen` с учётом высоты в `calculatePatternLockLayout`.
+
 ## 1.5.0 - 2026-12-23
 
 ### Added

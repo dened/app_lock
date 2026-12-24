@@ -176,7 +176,7 @@ fun MusicalAnimalsChallengeScreen(
 
         highlightedAnimalId = null
         isErrorFlash = false
-        delay(MusicalAnimalsEngine.INITIAL_SHOW_DELAY_MS)
+        delay(safeSettings.initialShowDelayMs)
 
         val sequenceIds = gameState.currentSequence
         val soundResIds = sequenceIds.mapNotNull { AnimalCatalog.byId(it)?.soundResId }
@@ -188,7 +188,7 @@ fun MusicalAnimalsChallengeScreen(
 
         audioPlayer.playSequence(
             resIds = soundResIds,
-            gapMs = MusicalAnimalsEngine.SHOW_GAP_MS,
+            gapMs = safeSettings.showGapMs,
             onItemStart = { index ->
                 val animalId = sequenceIds.getOrNull(index)
                 if (gameState.highlightOnShow && animalId != null) {
@@ -231,7 +231,7 @@ fun MusicalAnimalsChallengeScreen(
     LaunchedEffect(gameState.phase, gameState.errorsOnCurrentSequence) {
         if (gameState.phase == MusicalAnimalsPhase.RETRY_SHOW) {
             isErrorFlash = true
-            delay(MusicalAnimalsEngine.RETRY_SHOW_DELAY_MS)
+            delay(safeSettings.retryShowDelayMs)
             isErrorFlash = false
             gameState = MusicalAnimalsEngine.onRetryShowReady(gameState)
         }
@@ -241,12 +241,15 @@ fun MusicalAnimalsChallengeScreen(
     LaunchedEffect(gameState.phase, gameState.earnedStars) {
         if (gameState.phase == MusicalAnimalsPhase.CORRECT) {
             isErrorFlash = false
-            delay(MusicalAnimalsEngine.CORRECT_DISPLAY_MS)
+            delay(safeSettings.correctDisplayMs)
             inputEnteredAtMs = 0L
             firstTapMs = null
             firstErrorExpected = null
             firstErrorSelected = null
-            gameState = MusicalAnimalsEngine.onAdvanceToNextSequence(gameState)
+            gameState = MusicalAnimalsEngine.onAdvanceToNextSequence(
+                state = gameState,
+                maxConsecutiveSame = safeSettings.maxConsecutiveSameAnimal
+            )
         }
     }
 
@@ -254,13 +257,16 @@ fun MusicalAnimalsChallengeScreen(
     LaunchedEffect(gameState.phase, gameState.errorsOnCurrentSequence) {
         if (gameState.phase == MusicalAnimalsPhase.WRONG_NEW) {
             isErrorFlash = true
-            delay(MusicalAnimalsEngine.WRONG_NEW_DISPLAY_MS)
+            delay(safeSettings.wrongNewDisplayMs)
             isErrorFlash = false
             inputEnteredAtMs = 0L
             firstTapMs = null
             firstErrorExpected = null
             firstErrorSelected = null
-            gameState = MusicalAnimalsEngine.onAdvanceToNextSequence(gameState)
+            gameState = MusicalAnimalsEngine.onAdvanceToNextSequence(
+                state = gameState,
+                maxConsecutiveSame = safeSettings.maxConsecutiveSameAnimal
+            )
         }
     }
 
@@ -268,7 +274,7 @@ fun MusicalAnimalsChallengeScreen(
     LaunchedEffect(gameState.phase) {
         if (gameState.phase == MusicalAnimalsPhase.CELEBRATION && !completionEmitted) {
             completionEmitted = true
-            delay(MusicalAnimalsEngine.CELEBRATION_DISPLAY_MS)
+            delay(safeSettings.celebrationDisplayMs)
             onCompleted()
         }
     }
@@ -307,7 +313,11 @@ fun MusicalAnimalsChallengeScreen(
         tappedAnimalId = animal.id
         tapPulseCounter += 1
 
-        val result = MusicalAnimalsEngine.onAnimalTapped(gameState, animal.id)
+        val result = MusicalAnimalsEngine.onAnimalTapped(
+            state = gameState,
+            animalId = animal.id,
+            maxErrorsBeforeNewSequence = safeSettings.maxErrorsBeforeNewSequence
+        )
         if (result.isIgnored) return
 
         if (result.mistakeMade && firstErrorExpected == null) {

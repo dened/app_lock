@@ -62,7 +62,11 @@ fun SettingsTab(
     onUpdateMusicalAnimals: (MusicalAnimalsSettings) -> Unit = {},
     onLaunchMusicalAnimals: () -> Unit = {},
     onUpdateWhatSounded: (WhatSoundedSettings) -> Unit = {},
-    onLaunchWhatSounded: () -> Unit = {}
+    onLaunchWhatSounded: () -> Unit = {},
+    onOpenMemorySettings: () -> Unit = {},
+    onOpenWhatChangedSettings: () -> Unit = {},
+    onOpenMusicalAnimalsSettings: () -> Unit = {},
+    onOpenWhatSoundedSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -211,6 +215,13 @@ fun SettingsTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onOpenMemorySettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Подробные настройки Мемо")
+                }
             }
         }
 
@@ -312,6 +323,13 @@ fun SettingsTab(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onOpenWhatChangedSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Подробные настройки «Что изменилось?»")
+                }
             }
         }
 
@@ -404,6 +422,13 @@ fun SettingsTab(
                         }
                     )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onOpenMusicalAnimalsSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Подробные настройки «Музыкальные животные»")
+                }
             }
         }
 
@@ -493,6 +518,13 @@ fun SettingsTab(
                             onUpdateWhatSounded(wsSettings.copy(autoDifficulty = enabled))
                         }
                     )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onOpenWhatSoundedSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Подробные настройки «Что звучало?»")
                 }
             }
         }

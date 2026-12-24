@@ -62,6 +62,12 @@ object MathProblemGenerator {
         random: Random = Random.Default
     ): MathProblem {
         val safeSettings = settings.sanitized()
+        if (!safeSettings.adaptiveEnabled) {
+            return generateRandom(
+                settings = safeSettings,
+                random = random
+            )
+        }
         val candidates = LinkedHashMap<String, MathProblem>()
 
         repeat(CANDIDATE_COUNT) {
@@ -180,16 +186,16 @@ object MathProblemGenerator {
     }
 
     private fun pickType(
-        enabledTypes: Set<MathProblemType>,
+        settings: MathChallengeSettings,
         random: Random
     ): MathProblemType {
         val weighted = listOf(
-            MathProblemType.ADDITION to 50,
-            MathProblemType.DOUBLING to 30,
-            MathProblemType.MISSING_ADDEND to 20
-        ).filter { it.first in enabledTypes }
+            MathProblemType.ADDITION to settings.additionWeight,
+            MathProblemType.DOUBLING to settings.doublingWeight,
+            MathProblemType.MISSING_ADDEND to settings.missingAddendWeight
+        ).filter { it.first in settings.enabledTypes && it.second > 0 }
 
-        if (weighted.isEmpty()) return MathProblemType.ADDITION
+        if (weighted.isEmpty()) return settings.enabledTypes.firstOrNull() ?: MathProblemType.ADDITION
         if (weighted.size == 1) return weighted[0].first
 
         val total = weighted.sumOf { it.second }
@@ -205,7 +211,7 @@ object MathProblemGenerator {
         settings: MathChallengeSettings,
         random: Random
     ): MathProblem {
-        return when (pickType(settings.enabledTypes, random)) {
+        return when (pickType(settings, random)) {
             MathProblemType.ADDITION -> generateAddition(settings, random)
             MathProblemType.DOUBLING -> generateDoubling(settings, random)
             MathProblemType.MISSING_ADDEND -> generateMissingAddend(settings, random)
@@ -222,8 +228,8 @@ object MathProblemGenerator {
         }
 
         // Не создаём удвоение в обычном сложении из двух чисел,
-        // если во втором наборе есть другие допустимые числа.
-        if (count == 2 && addends[0] == addends[1]) {
+        // если это отключено и во втором наборе есть другие допустимые числа.
+        if (!settings.allowDoublesInAddition && count == 2 && addends[0] == addends[1]) {
             val alternatives = settings.additionAddendOptions[1].filter { it != addends[0] }
             if (alternatives.isNotEmpty()) {
                 addends[1] = alternatives.random(random)

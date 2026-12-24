@@ -145,7 +145,7 @@ fun WhatChangedChallengeScreen(
     // Curtain phase timer (1.5s) — change happens behind the curtain.
     LaunchedEffect(gameState.phase, gameState.currentTask) {
         if (gameState.phase == WhatChangedPhase.CURTAIN) {
-            delay(WhatChangedEngine.CURTAIN_DURATION_MS)
+            delay(safeSettings.curtainDurationMs)
             answerPhaseEnteredAtMs = System.currentTimeMillis()
             firstTapMs = null
             pendingTransitionHandled = false
@@ -198,14 +198,14 @@ fun WhatChangedChallengeScreen(
             answerPhaseEnteredAtMs = 0L
             firstTapMs = null
             pendingTransitionHandled = false
-            gameState = WhatChangedEngine.nextTask(gameState)
+            gameState = WhatChangedEngine.nextTask(gameState, settings = safeSettings)
         }
     }
 
     // Auto-advance after CORRECT feedback
     LaunchedEffect(gameState.phase, gameState.currentTask) {
         if (gameState.phase == WhatChangedPhase.CORRECT) {
-            delay(WhatChangedEngine.CORRECT_DISPLAY_MS)
+            delay(safeSettings.correctDisplayMs)
             proceedToNextOrComplete()
         }
     }
@@ -213,7 +213,7 @@ fun WhatChangedChallengeScreen(
     // Auto-advance after WRONG feedback
     LaunchedEffect(gameState.phase, gameState.currentTask) {
         if (gameState.phase == WhatChangedPhase.WRONG) {
-            delay(WhatChangedEngine.WRONG_DISPLAY_MS)
+            delay(safeSettings.wrongDisplayMs)
             proceedToNextOrComplete()
         }
     }

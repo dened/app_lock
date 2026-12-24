@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import com.applock.pixel.data.MemorySettings
 import com.applock.pixel.domain.MemoryCard
 import com.applock.pixel.domain.MemoryGameEngine
 import com.applock.pixel.domain.MemoryGameState
@@ -57,13 +58,18 @@ fun MemoryChallengeScreen(
     appLabel: String,
     columns: Int = MemoryGameState.DEFAULT_COLUMNS,
     rows: Int = MemoryGameState.DEFAULT_ROWS,
+    settings: MemorySettings = MemorySettings(columns = columns, rows = rows),
     initialGameState: MemoryGameState? = null,
     onGameStateChanged: ((MemoryGameState) -> Unit)? = null,
     onSessionStats: ((flipsCount: Int, idealFlips: Int) -> Unit)? = null,
     onCompleted: () -> Unit
 ) {
-    val safeColumns = columns.coerceIn(MemoryGameState.MIN_COLUMNS, MemoryGameState.MAX_COLUMNS)
-    val safeRows = rows.coerceIn(MemoryGameState.MIN_ROWS, MemoryGameState.MAX_ROWS)
+    val safeSettings = settings.sanitized().copy(
+        columns = columns.coerceIn(MemoryGameState.MIN_COLUMNS, MemoryGameState.MAX_COLUMNS),
+        rows = rows.coerceIn(MemoryGameState.MIN_ROWS, MemoryGameState.MAX_ROWS)
+    )
+    val safeColumns = safeSettings.columns
+    val safeRows = safeSettings.rows
     var gameState by rememberSaveable(
         safeColumns,
         safeRows,
@@ -74,8 +80,22 @@ fun MemoryChallengeScreen(
                 saved.columns == safeColumns &&
                     saved.rows == safeRows &&
                     saved.cards.size == safeColumns * safeRows
-            } ?: MemoryGameEngine.createNewGame(columns = safeColumns, rows = safeRows)
+            } ?: MemoryGameEngine.createNewGame(
+                columns = safeColumns,
+                rows = safeRows,
+                enabledCategories = safeSettings.enabledCategories
+            )
         )
+    }
+    var previewActive by rememberSaveable(safeColumns, safeRows, safeSettings.previewSeconds) {
+        mutableStateOf(safeSettings.previewSeconds > 0 && gameState.flipsCount == 0 && gameState.matchedPairs == 0)
+    }
+
+    LaunchedEffect(previewActive) {
+        if (previewActive) {
+            delay(safeSettings.previewSeconds * 1000L)
+            previewActive = false
+        }
     }
 
     LaunchedEffect(gameState) {
@@ -84,14 +104,14 @@ fun MemoryChallengeScreen(
 
     LaunchedEffect(gameState.isWaitingForMismatchReset) {
         if (gameState.isWaitingForMismatchReset) {
-            delay(700L)
+            delay(safeSettings.mismatchDelayMs)
             gameState = MemoryGameEngine.hideMismatchedCards(gameState)
         }
     }
 
     LaunchedEffect(gameState.isCompleted) {
         if (gameState.isCompleted) {
-            delay(350L)
+            delay(safeSettings.completionDelayMs)
             onSessionStats?.invoke(gameState.flipsCount, gameState.idealFlips)
             onCompleted()
         }
@@ -157,11 +177,12 @@ fun MemoryChallengeScreen(
                         items = gameState.cards,
                         key = { _, card -> card.id }
                     ) { index, card ->
-                        val revealed = card.isFaceUp || card.isMatched
+                        val revealed = previewActive || card.isFaceUp || card.isMatched
                         MemoryCardTile(
                             card = card,
                             index = index,
-                            enabled = !revealed && !gameState.isWaitingForMismatchReset,
+                            forceRevealed = previewActive,
+                            enabled = !previewActive && !revealed && !gameState.isWaitingForMismatchReset,
                             onClick = {
                                 gameState = MemoryGameEngine.onCardClicked(gameState, index)
                             }
@@ -177,10 +198,11 @@ fun MemoryChallengeScreen(
 private fun MemoryCardTile(
     card: MemoryCard,
     index: Int,
+    forceRevealed: Boolean = false,
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    val revealed = card.isFaceUp || card.isMatched
+    val revealed = forceRevealed || card.isFaceUp || card.isMatched
     val rotation by animateFloatAsState(
         targetValue = if (revealed) 180f else 0f,
         animationSpec = tween(durationMillis = 350),

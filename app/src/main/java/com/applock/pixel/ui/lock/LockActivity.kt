@@ -330,6 +330,7 @@ class LockActivity : FragmentActivity() {
                                         appLabel = appLabel,
                                         columns = settings.memoryColumns,
                                         rows = settings.memoryRows,
+                                        settings = settings.memorySettings,
                                         initialGameState = pendingChallenge?.matchingMemoryState(
                                             columns = settings.memoryColumns,
                                             rows = settings.memoryRows
@@ -709,13 +710,15 @@ class LockActivity : FragmentActivity() {
                                 appLabel = appLabel,
                                 expectedPatternHash = settings.patternHash,
                                 biometricEnabled = settings.biometricEnabled,
-                                onUnlocked = {
+                                showAddToUnlockedOption = !isHardLock && targetPackage.isNotBlank(),
+                                onUnlocked = { addToUnlocked ->
                                     AppDiagnostics.logEvent(
                                         "lock_unlocked",
                                         mapOf(
                                             "target_pkg" to targetPackage,
                                             "lock_mode" to lockMode,
-                                            "method" to "biometric_or_pattern"
+                                            "method" to "biometric_or_pattern",
+                                            "add_to_unlocked" to addToUnlocked.toString()
                                         )
                                     )
 
@@ -729,6 +732,11 @@ class LockActivity : FragmentActivity() {
                                     } else {
                                         app.sessionManager
                                             .markInstantUnlocked(targetPackage)
+                                        if (addToUnlocked) {
+                                            app.applicationScope.launch {
+                                                app.repository.setAppAvailable(targetPackage, true)
+                                            }
+                                        }
                                         finish()
                                     }
                                 }

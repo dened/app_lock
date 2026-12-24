@@ -115,13 +115,14 @@ object WhatChangedEngine {
     fun pickNextTaskType(
         enabledTypes: Set<WhatChangedTaskType>,
         recentTypes: List<WhatChangedTaskType> = emptyList(),
-        random: Random = Random.Default
+        random: Random = Random.Default,
+        avoidSameTypeStreak: Boolean = true
     ): WhatChangedTaskType {
         val allowed = enabledTypes.ifEmpty { WhatChangedSettings.DEFAULT_ENABLED_TYPES }
         if (allowed.size == 1) return allowed.first()
 
         val lastTwo = recentTypes.takeLast(2)
-        val blockedType = if (lastTwo.size == 2 && lastTwo[0] == lastTwo[1]) {
+        val blockedType = if (avoidSameTypeStreak && lastTwo.size == 2 && lastTwo[0] == lastTwo[1]) {
             lastTwo[0]
         } else {
             null
@@ -138,13 +139,30 @@ object WhatChangedEngine {
     fun generateTask(
         itemCount: Int,
         type: WhatChangedTaskType,
-        random: Random = Random.Default
+        random: Random = Random.Default,
+        missingOptionsCount: Int = MISSING_OPTIONS_COUNT,
+        enabledCategories: Set<EmojiCategory> = EmojiCategory.entries.toSet()
     ): WhatChangedTask {
         val safeCount = itemCount.coerceIn(
             WhatChangedSettings.MIN_ITEM_COUNT,
             WhatChangedSettings.MAX_ITEM_COUNT
         )
-        val original = pickDistinctItems(count = safeCount, random = random)
+        val safeMissingOptionsCount = missingOptionsCount.coerceIn(
+            WhatChangedSettings.MIN_MISSING_OPTIONS_COUNT,
+            WhatChangedSettings.MAX_MISSING_OPTIONS_COUNT
+        )
+        val filteredCatalog = EmojiCatalog.items.filter { it.category in enabledCategories }
+        val neededDistinct = when (type) {
+            WhatChangedTaskType.MISSING -> safeCount + safeMissingOptionsCount - 1
+            WhatChangedTaskType.REPLACED -> safeCount + 1
+            WhatChangedTaskType.SWAPPED -> safeCount
+        }
+        val catalog = if (distinctGroupCapacity(filteredCatalog) >= neededDistinct) {
+            filteredCatalog
+        } else {
+            EmojiCatalog.items
+        }
+        val original = pickDistinctItems(count = safeCount, catalog = catalog, random = random)
         val originalEmojis = original.map { it.emoji }
         val originalIds = original.map { it.id }
         val usedIds = originalIds.toSet()
@@ -155,7 +173,8 @@ object WhatChangedEngine {
                 val missingIdx = random.nextInt(safeCount)
                 val answerItem = original[missingIdx]
                 val distractors = pickDistinctItems(
-                    count = MISSING_OPTIONS_COUNT - 1,
+                    count = safeMissingOptionsCount - 1,
+                    catalog = catalog,
                     excludedIds = usedIds,
                     excludedVisualGroups = usedGroups,
                     random = random
@@ -202,6 +221,7 @@ object WhatChangedEngine {
                 val fromItem = original[replacedIdx]
                 val replacement = pickDistinctItems(
                     count = 1,
+                    catalog = catalog,
                     excludedIds = usedIds,
                     excludedVisualGroups = usedGroups,
                     random = random
@@ -229,8 +249,19 @@ object WhatChangedEngine {
         random: Random = Random.Default
     ): WhatChangedGameState {
         val safe = settings.sanitized()
-        val taskType = pickNextTaskType(safe.enabledTypes, emptyList(), random)
-        val task = generateTask(safe.itemCount, taskType, random)
+        val taskType = pickNextTaskType(
+            enabledTypes = safe.enabledTypes,
+            recentTypes = emptyList(),
+            random = random,
+            avoidSameTypeStreak = safe.avoidSameTypeStreak
+        )
+        val task = generateTask(
+            itemCount = safe.itemCount,
+            type = taskType,
+            random = random,
+            missingOptionsCount = safe.missingOptionsCount,
+            enabledCategories = safe.enabledCategories
+        )
         return WhatChangedGameState(
             itemCount = safe.itemCount,
             enabledTypes = safe.enabledTypes,
@@ -372,18 +403,23 @@ object WhatChangedEngine {
 
     fun nextTask(
         state: WhatChangedGameState,
-        random: Random = Random.Default
+        random: Random = Random.Default,
+        settings: WhatChangedSettings? = null
     ): WhatChangedGameState {
         if (state.isCompleted) return state
+        val safe = settings?.sanitized()
         val nextType = pickNextTaskType(
             enabledTypes = state.enabledTypes,
             recentTypes = state.recentTypes,
-            random = random
+            random = random,
+            avoidSameTypeStreak = safe?.avoidSameTypeStreak ?: true
         )
         val task = generateTask(
             itemCount = state.itemCount,
             type = nextType,
-            random = random
+            random = random,
+            missingOptionsCount = safe?.missingOptionsCount ?: MISSING_OPTIONS_COUNT,
+            enabledCategories = safe?.enabledCategories ?: EmojiCategory.entries.toSet()
         )
         return state.copy(
             phase = WhatChangedPhase.MEMORIZE,
@@ -407,4 +443,18 @@ object WhatChangedEngine {
 
     fun difficultyParamsJson(state: WhatChangedGameState): String =
         """{"itemCount":${state.itemCount},"memorizeSeconds":${state.memorizeSeconds},"requiredStars":${state.requiredStars}}"""
+
+    private fun distinctGroupCapacity(catalog: List<EmojiItem>): Int {
+        var count = 0
+        val seenGroups = mutableSetOf<String>()
+        for (item in catalog) {
+            val group = item.visualGroup
+            if (group == null) {
+                count++
+            } else if (seenGroups.add(group)) {
+                count++
+            }
+        }
+        return count
+    }
 }

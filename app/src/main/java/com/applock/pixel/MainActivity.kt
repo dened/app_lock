@@ -81,10 +81,14 @@ import com.applock.pixel.ui.lock.BiometricPatternLockScreen
 import com.applock.pixel.ui.lock.LockActivity
 import com.applock.pixel.ui.screens.AvailableAppsTab
 import com.applock.pixel.ui.screens.MathSettingsScreen
+import com.applock.pixel.ui.screens.MemorySettingsScreen
+import com.applock.pixel.ui.screens.MusicalAnimalsSettingsScreen
 import com.applock.pixel.ui.screens.OnboardingScreen
 import com.applock.pixel.ui.screens.SettingsTab
 import com.applock.pixel.ui.screens.StatsTab
 import com.applock.pixel.ui.screens.TimedLockTab
+import com.applock.pixel.ui.screens.WhatChangedSettingsScreen
+import com.applock.pixel.ui.screens.WhatSoundedSettingsScreen
 import com.applock.pixel.ui.screens.profiles.ProfileEditorScreen
 import com.applock.pixel.ui.screens.profiles.ProfilesListScreen
 import kotlinx.coroutines.launch
@@ -194,6 +198,10 @@ private fun MainContent(
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showMathSettings by rememberSaveable { mutableStateOf(false) }
+    var showMemorySettings by rememberSaveable { mutableStateOf(false) }
+    var showWhatChangedSettings by rememberSaveable { mutableStateOf(false) }
+    var showMusicalAnimalsSettings by rememberSaveable { mutableStateOf(false) }
+    var showWhatSoundedSettings by rememberSaveable { mutableStateOf(false) }
     var showProfilesList by rememberSaveable { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<LockProfile?>(null) }
     var showClearStatsDialog by rememberSaveable { mutableStateOf(false) }
@@ -260,6 +268,62 @@ private fun MainContent(
                 }
             },
             onBack = { showMathSettings = false }
+        )
+        return
+    }
+
+    if (showMemorySettings) {
+        BackHandler { showMemorySettings = false }
+        MemorySettingsScreen(
+            settings = settings.memorySettings,
+            onUpdate = { updated ->
+                scope.launch {
+                    app.repository.updateMemorySettings(updated)
+                }
+            },
+            onBack = { showMemorySettings = false }
+        )
+        return
+    }
+
+    if (showWhatChangedSettings) {
+        BackHandler { showWhatChangedSettings = false }
+        WhatChangedSettingsScreen(
+            settings = settings.whatChangedSettings,
+            onUpdate = { updated ->
+                scope.launch {
+                    app.repository.updateWhatChangedSettings(updated)
+                }
+            },
+            onBack = { showWhatChangedSettings = false }
+        )
+        return
+    }
+
+    if (showMusicalAnimalsSettings) {
+        BackHandler { showMusicalAnimalsSettings = false }
+        MusicalAnimalsSettingsScreen(
+            settings = settings.musicalAnimalsSettings,
+            onUpdate = { updated ->
+                scope.launch {
+                    app.repository.updateMusicalAnimalsSettings(updated)
+                }
+            },
+            onBack = { showMusicalAnimalsSettings = false }
+        )
+        return
+    }
+
+    if (showWhatSoundedSettings) {
+        BackHandler { showWhatSoundedSettings = false }
+        WhatSoundedSettingsScreen(
+            settings = settings.whatSoundedSettings,
+            onUpdate = { updated ->
+                scope.launch {
+                    app.repository.updateWhatSoundedSettings(updated)
+                }
+            },
+            onBack = { showWhatSoundedSettings = false }
         )
         return
     }
@@ -453,7 +517,11 @@ private fun MainContent(
                                                 putExtra("extra_challenge_type", ChallengeType.WHAT_SOUNDED.name)
                                             }
                                         )
-                                    }
+                                    },
+                                    onOpenMemorySettings = { showMemorySettings = true },
+                                    onOpenWhatChangedSettings = { showWhatChangedSettings = true },
+                                    onOpenMusicalAnimalsSettings = { showMusicalAnimalsSettings = true },
+                                    onOpenWhatSoundedSettings = { showWhatSoundedSettings = true }
                                 )
                             }
                         }
