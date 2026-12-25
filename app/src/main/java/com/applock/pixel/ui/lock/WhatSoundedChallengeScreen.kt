@@ -46,7 +46,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,7 +75,8 @@ import com.applock.pixel.ui.lock.components.SoundMutedIndicator
 import com.applock.pixel.ui.lock.components.StarsProgressRow
 import com.applock.pixel.ui.lock.components.jsonSaver
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 data class WhatSoundedTaskEvent(
     val difficultyLevel: Int,
@@ -103,7 +103,6 @@ fun WhatSoundedChallengeScreen(
 ) {
     val safeSettings = remember(settings) { settings.sanitized() }
     val isMediaMuted by audioPlayer.isMediaMuted.collectAsState()
-    val coroutineScope = rememberCoroutineScope()
 
     var gameState by rememberSaveable(
         safeSettings.requiredStars,
@@ -158,7 +157,7 @@ fun WhatSoundedChallengeScreen(
         onGameStateChanged?.invoke(gameState)
     }
 
-    // LISTENING phase: 1s initial delay, then play target sound(s) with 0.7s gap
+    // LISTENING phase: 1s initial delay, then play target sound(s) sequentially with 0.7s gap
     LaunchedEffect(
         gameState.phase,
         gameState.targetSoundIds,
@@ -170,24 +169,17 @@ fun WhatSoundedChallengeScreen(
         delay(safeSettings.initialListenDelayMs)
 
         val targetResIds = gameState.targetSoundIds.mapNotNull { SoundCatalog.byId(it)?.soundResId }
-        if (targetResIds.isEmpty()) {
-            choosingEnteredAtMs = System.currentTimeMillis()
-            gameState = WhatSoundedEngine.onListeningFinished(gameState)
-            return@LaunchedEffect
+        if (targetResIds.isNotEmpty()) {
+            audioPlayer.playSequenceAndWait(
+                resIds = targetResIds,
+                gapMs = safeSettings.soundGapMs
+            )
         }
 
-        audioPlayer.playSequence(
-            resIds = targetResIds,
-            gapMs = safeSettings.soundGapMs,
-            onFinished = {
-                coroutineScope.launch {
-                    if (choosingEnteredAtMs == 0L) {
-                        choosingEnteredAtMs = System.currentTimeMillis()
-                    }
-                    gameState = WhatSoundedEngine.onListeningFinished(gameState)
-                }
-            }
-        )
+        if (choosingEnteredAtMs == 0L) {
+            choosingEnteredAtMs = System.currentTimeMillis()
+        }
+        gameState = WhatSoundedEngine.onListeningFinished(gameState)
     }
 
     // Ensure choosing timer is initialized if restored directly into CHOOSING
@@ -197,13 +189,14 @@ fun WhatSoundedChallengeScreen(
         }
     }
 
-    // CORRECT phase: replay correct sound(s), then complete or advance to next task
-    LaunchedEffect(gameState.phase, gameState.earnedStars) {
+    // CORRECT phase: let tapped card sound be heard briefly, replay correct sound(s), then complete or advance
+    LaunchedEffect(gameState.phase, gameState.targetSoundIds, gameState.earnedStars) {
         if (gameState.phase != WhatSoundedPhase.CORRECT) return@LaunchedEffect
 
+        delay(450L)
         val targetResIds = gameState.targetSoundIds.mapNotNull { SoundCatalog.byId(it)?.soundResId }
         if (targetResIds.isNotEmpty()) {
-            audioPlayer.playSequence(
+            audioPlayer.playSequenceAndWait(
                 resIds = targetResIds,
                 gapMs = safeSettings.soundGapMs
             )
@@ -226,13 +219,14 @@ fun WhatSoundedChallengeScreen(
         }
     }
 
-    // WRONG phase: highlight correct picture softly and play its sound(s), then advance
+    // WRONG phase: let tapped card sound be heard briefly, highlight correct picture and play its sound(s), then advance
     LaunchedEffect(gameState.phase, gameState.targetSoundIds) {
         if (gameState.phase != WhatSoundedPhase.WRONG) return@LaunchedEffect
 
+        delay(450L)
         val targetResIds = gameState.targetSoundIds.mapNotNull { SoundCatalog.byId(it)?.soundResId }
         if (targetResIds.isNotEmpty()) {
-            audioPlayer.playSequence(
+            audioPlayer.playSequenceAndWait(
                 resIds = targetResIds,
                 gapMs = safeSettings.soundGapMs
             )
@@ -291,6 +285,7 @@ fun WhatSoundedChallengeScreen(
         val result = WhatSoundedEngine.onChoiceTapped(gameState, item.id)
         if (result.isIgnored) return
 
+        audioPlayer.play(item.soundResId)
         gameState = result.state
 
         if (result.taskFinished) {
@@ -371,6 +366,7 @@ fun WhatSoundedChallengeScreen(
                 ReplaySoundButton(
                     onClick = {
                         if (gameState.phase == WhatSoundedPhase.CHOOSING && !gameState.isInputLocked) {
+                            audioPlayer.stopAll()
                             gameState = WhatSoundedEngine.onReplayRequested(gameState)
                         }
                     },
@@ -690,5 +686,24 @@ private fun HintFingerOverlay() {
                 modifier = Modifier.size(30.dp)
             )
         }
+    }
+}
+
+private suspend fun GameAudioPlayer.playSequenceAndWait(
+    resIds: List<Int>,
+    gapMs: Long
+) {
+    if (resIds.isEmpty()) return
+    suspendCancellableCoroutine<Unit> { cont ->
+        cont.invokeOnCancellation { stopAll() }
+        playSequence(
+            resIds = resIds,
+            gapMs = gapMs,
+            onFinished = {
+                if (cont.isActive) {
+                    cont.resume(Unit)
+                }
+            }
+        )
     }
 }

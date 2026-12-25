@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.applock.pixel.data.WhatSoundedSettings
+import com.applock.pixel.domain.SoundCatalog
 import com.applock.pixel.domain.WhatSoundedEngine
 import com.applock.pixel.domain.WhatSoundedGameState
 import com.applock.pixel.domain.WhatSoundedPhase
@@ -218,6 +219,88 @@ class WhatSoundedChallengeScreenTest {
         assertEquals(WhatSoundedPhase.CORRECT, currentState?.phase)
         assertEquals(1, currentState?.earnedStars)
         composeRule.onAllNodesWithContentDescription("Полученная звезда").assertCountEquals(1)
+        assertEquals(0, completedCount)
+    }
+
+    @Test
+    fun level5ThreeSounds_waitsForSequenceBeforeChoosingAndBeforeAdvancing_andPlaysCardSoundOnTap() {
+        val settings = WhatSoundedSettings(
+            currentLevel = 5,
+            maxLevel = 5,
+            requiredStars = 2,
+            hintShown = true,
+            initialListenDelayMs = 200L,
+            soundGapMs = 200L,
+            correctDisplayMs = 300L,
+            wrongDisplayMs = 500L
+        )
+        val audioPlayer = FakeGameAudioPlayer(
+            initialMuted = false,
+            manualSequenceCompletion = true
+        )
+        val initialState = WhatSoundedEngine.createNewGame(settings, random = Random(123))
+        var currentState: WhatSoundedGameState? = initialState
+        var completedCount = 0
+
+        assertEquals(3, initialState.targetSoundIds.size)
+        assertEquals(6, initialState.choiceSoundIds.size)
+
+        composeRule.setContent {
+            MaterialTheme {
+                WhatSoundedChallengeScreen(
+                    settings = settings,
+                    audioPlayer = audioPlayer,
+                    initialGameState = initialState,
+                    onGameStateChanged = { currentState = it },
+                    onCompleted = { completedCount += 1 }
+                )
+            }
+        }
+
+        // 1. Wait for LISTENING sequence to start
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            audioPlayer.playedSequences.size == 1
+        }
+        val expectedListeningResIds = initialState.targetSoundIds.map { SoundCatalog.byId(it)!!.soundResId }
+        assertEquals(expectedListeningResIds, audioPlayer.playedSequences.first())
+
+        // Still in LISTENING until all 3 sounds finish
+        assertEquals(WhatSoundedPhase.LISTENING, currentState?.phase)
+        composeRule.onNodeWithTag("what_sounded_listening").assertIsDisplayed()
+
+        // Finish listening sequence -> transitions to CHOOSING with 3 slots and 6 cards
+        composeRule.runOnIdle { audioPlayer.completeActiveSequence() }
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            currentState?.phase == WhatSoundedPhase.CHOOSING
+        }
+        composeRule.onNodeWithTag("what_sounded_slots").assertIsDisplayed()
+        composeRule.onNodeWithTag("what_sounded_slot_2").assertIsDisplayed()
+
+        // 2. Tap each of the 3 target cards -> each tap must play that card's sound
+        initialState.targetSoundIds.forEachIndexed { index, soundId ->
+            composeRule.onNodeWithTag("what_sounded_card_$soundId")
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+            val expectedPlayed = initialState.targetSoundIds.take(index + 1)
+                .map { SoundCatalog.byId(it)!!.soundResId }
+            assertEquals(expectedPlayed, audioPlayer.playedResIds)
+        }
+
+        // 3. Should be in CORRECT phase and wait for confirmation sequence to start & finish before advancing
+        assertEquals(WhatSoundedPhase.CORRECT, currentState?.phase)
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            audioPlayer.playedSequences.size == 2
+        }
+        assertEquals(expectedListeningResIds, audioPlayer.playedSequences[1])
+        assertEquals(WhatSoundedPhase.CORRECT, currentState?.phase)
+        assertEquals(0, completedCount)
+
+        // Complete the CORRECT replay sequence -> advances to next task (LISTENING)
+        composeRule.runOnIdle { audioPlayer.completeActiveSequence() }
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            currentState?.phase == WhatSoundedPhase.LISTENING && currentState?.earnedStars == 1
+        }
         assertEquals(0, completedCount)
     }
 }

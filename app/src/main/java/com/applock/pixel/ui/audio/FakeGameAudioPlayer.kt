@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * Lightweight test double for [GameAudioPlayer] usable in unit and Compose tests.
  */
 class FakeGameAudioPlayer(
-    initialMuted: Boolean = false
+    initialMuted: Boolean = false,
+    private val manualSequenceCompletion: Boolean = false
 ) : GameAudioPlayer {
     private val _isMediaMuted = MutableStateFlow(initialMuted)
     override val isMediaMuted: StateFlow<Boolean> = _isMediaMuted.asStateFlow()
@@ -20,9 +21,16 @@ class FakeGameAudioPlayer(
         private set
     var released: Boolean = false
         private set
+    private var pendingOnFinished: (() -> Unit)? = null
 
     fun setMuted(muted: Boolean) {
         _isMediaMuted.value = muted
+    }
+
+    fun completeActiveSequence() {
+        val callback = pendingOnFinished
+        pendingOnFinished = null
+        callback?.invoke()
     }
 
     override fun preload(resIds: Collection<Int>) {
@@ -40,11 +48,17 @@ class FakeGameAudioPlayer(
         onFinished: () -> Unit
     ) {
         playedSequences.add(resIds)
-        resIds.forEach(onItemStart)
-        onFinished()
+        resIds.indices.forEach(onItemStart)
+        if (manualSequenceCompletion) {
+            pendingOnFinished = onFinished
+        } else {
+            pendingOnFinished = null
+            onFinished()
+        }
     }
 
     override fun stopAll() {
+        pendingOnFinished = null
         stopCount++
     }
 
