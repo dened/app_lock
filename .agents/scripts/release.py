@@ -1,8 +1,10 @@
 import argparse
 from datetime import date
+import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -115,6 +117,11 @@ def main() -> int:
         action="store_true",
         help="Show computed version bump and release notes without modifying files or running Gradle.",
     )
+    parser.add_argument(
+        "--skip-hosting",
+        action="store_true",
+        help="Skip publishing APK and version.json to Firebase Hosting.",
+    )
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -169,7 +176,74 @@ def main() -> int:
     new_code, new_name = parse_version_properties(version_path)
     print(f"\nPublished v{new_name} (versionCode {new_code}) to Firebase App Distribution.")
 
-    subprocess.run(["git", "add", "CHANGELOG.md", "version.properties"], cwd=repo_root, check=False)
+    if not args.skip_hosting:
+        apk_src = repo_root / "app" / "build" / "outputs" / "apk" / "release" / "app-release.apk"
+        if not apk_src.exists():
+            print(f"ERROR: Release APK not found at {apk_src}", file=sys.stderr)
+            return 1
+
+        tag_name = f"v{new_name}"
+        apk_url = f"https://github.com/dened/app_lock/releases/download/{tag_name}/app-release.apk"
+
+        gh_bin = shutil.which("gh")
+        if gh_bin:
+            gh_cmd = [
+                gh_bin,
+                "release",
+                "create",
+                tag_name,
+                str(apk_src),
+                "--title",
+                tag_name,
+                "--notes",
+                unreleased_body,
+            ]
+            print(f"\nUploading APK to GitHub Releases: {' '.join(gh_cmd)}")
+            gh_proc = subprocess.run(gh_cmd, cwd=repo_root)
+            if gh_proc.returncode != 0:
+                print("ERROR: GitHub Release creation failed.", file=sys.stderr)
+                return gh_proc.returncode
+        else:
+            print(
+                f"\nWARNING: 'gh' CLI not found. Upload {apk_src} manually to GitHub Release {tag_name} ({apk_url})."
+            )
+
+        version_json_path = repo_root / "web" / "version.json"
+        version_payload = {
+            "versionCode": new_code,
+            "versionName": new_name,
+            "apkUrl": apk_url,
+            "releaseNotes": unreleased_body,
+        }
+        version_json_path.write_text(
+            json.dumps(version_payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+        firebase_bin = shutil.which("firebase")
+        if firebase_bin:
+            deploy_cmd = [firebase_bin, "deploy", "--only", "hosting"]
+        else:
+            npx_bin = shutil.which("npx") or "npx"
+            deploy_cmd = [npx_bin, "--yes", "firebase-tools", "deploy", "--only", "hosting"]
+
+        deploy_env = os.environ.copy()
+        sa_file = repo_root / "firebase-service-account.json"
+        if sa_file.exists() and "GOOGLE_APPLICATION_CREDENTIALS" not in deploy_env:
+            deploy_env["GOOGLE_APPLICATION_CREDENTIALS"] = str(sa_file)
+
+        print(f"\nDeploying version.json to Firebase Hosting: {' '.join(deploy_cmd)}")
+        hosting_proc = subprocess.run(deploy_cmd, cwd=repo_root, env=deploy_env)
+        if hosting_proc.returncode != 0:
+            print("WARNING: Firebase Hosting deploy failed.", file=sys.stderr)
+            return hosting_proc.returncode
+        print(f"Published v{new_name} (versionCode {new_code}) to Firebase Hosting.")
+
+    subprocess.run(
+        ["git", "add", "CHANGELOG.md", "version.properties", "web/version.json"],
+        cwd=repo_root,
+        check=False,
+    )
     diff_cached = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=repo_root)
     if diff_cached.returncode != 0:
         subprocess.run(

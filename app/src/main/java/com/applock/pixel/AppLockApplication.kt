@@ -1,17 +1,22 @@
 package com.applock.pixel
 
 import android.app.Application
+import android.content.Intent
 import android.provider.Settings
 import com.applock.pixel.analytics.AppDiagnostics
 import com.applock.pixel.data.AppLockRepository
 import com.applock.pixel.data.LockProfileRepository
 import com.applock.pixel.data.db.AppLockDatabase
 import com.applock.pixel.data.remote.FirebaseSyncManager
+import com.applock.pixel.data.remote.RemoteCommand
 import com.applock.pixel.service.LockSessionManager
+import com.applock.pixel.ui.lock.LockActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class AppLockApplication : Application() {
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -69,6 +74,44 @@ class AppLockApplication : Application() {
         repository.onStatisticsCleared = {
             applicationScope.launch {
                 firebaseSyncManager.clearRemoteStatistics()
+            }
+        }
+        firebaseSyncManager.onRemoteCommand = { command ->
+            runCatching {
+                val intent = when (command) {
+                    is RemoteCommand.LaunchGame -> Intent(this, LockActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_NO_ANIMATION
+                        )
+                        putExtra(LockActivity.EXTRA_TARGET_PACKAGE, "")
+                        putExtra(LockActivity.EXTRA_LOCK_MODE, LockActivity.MODE_REMOTE_CHALLENGE)
+                        putExtra(LockActivity.EXTRA_CHALLENGE_TYPE, command.challengeType.name)
+                        putExtra(LockActivity.EXTRA_REMOTE_COMMAND_ID, command.id)
+                        putExtra(
+                            LockActivity.EXTRA_REMOTE_GAME_CONFIG_JSON,
+                            Json.encodeToString(command.config)
+                        )
+                    }
+
+                    is RemoteCommand.ShowMessage -> Intent(this, LockActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_NO_ANIMATION
+                        )
+                        putExtra(LockActivity.EXTRA_TARGET_PACKAGE, "")
+                        putExtra(LockActivity.EXTRA_LOCK_MODE, LockActivity.MODE_REMOTE_MESSAGE)
+                        putExtra(LockActivity.EXTRA_REMOTE_COMMAND_ID, command.id)
+                        putExtra(LockActivity.EXTRA_REMOTE_MESSAGE_TEXT, command.text)
+                        putExtra(
+                            LockActivity.EXTRA_REMOTE_MESSAGE_DURATION_SEC,
+                            command.durationSeconds
+                        )
+                    }
+                }
+                startActivity(intent)
             }
         }
         firebaseSyncManager.start()

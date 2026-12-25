@@ -47,6 +47,7 @@ import com.applock.pixel.domain.MathProblemType
 import com.applock.pixel.domain.WhatChangedTaskType
 import com.applock.pixel.ui.components.DevBadge
 import com.applock.pixel.ui.components.PatternLockView
+import com.applock.pixel.update.AppUpdateState
 import kotlin.math.roundToInt
 
 @Composable
@@ -75,7 +76,9 @@ fun SettingsTab(
     onRemoteSignUp: suspend (String, String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
     onRemoteSignOut: () -> Unit = {},
     onSaveDeviceName: (String) -> Unit = {},
-    onRemoteSyncNow: () -> Unit = {}
+    onRemoteSyncNow: () -> Unit = {},
+    updateState: AppUpdateState = AppUpdateState.Idle,
+    onCheckForUpdates: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -647,26 +650,61 @@ fun SettingsTab(
 
         // App info
         Card(modifier = Modifier.fillMaxWidth()) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (BuildConfig.DEBUG) "App Lock DEV" else "App Lock",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "${BuildConfig.APPLICATION_ID} • v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (BuildConfig.DEBUG) "App Lock DEV" else "App Lock",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${BuildConfig.APPLICATION_ID} • v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    DevBadge()
                 }
-                DevBadge()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val statusText = when (updateState) {
+                        is AppUpdateState.Checking -> "Проверяем обновления..."
+                        is AppUpdateState.UpToDate -> "Установлена последняя версия"
+                        is AppUpdateState.Available -> "Доступна версия ${updateState.info.versionName}"
+                        is AppUpdateState.Downloading -> "Скачивание ${updateState.info.versionName}..."
+                        else -> null
+                    }
+                    if (statusText != null) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = updateState !is AppUpdateState.Checking &&
+                            updateState !is AppUpdateState.Downloading
+                    ) {
+                        Text("Проверить обновления")
+                    }
+                }
             }
         }
     }

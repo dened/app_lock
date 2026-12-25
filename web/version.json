@@ -1,0 +1,6 @@
+{
+  "versionCode": 16,
+  "versionName": "1.9.0",
+  "apkUrl": "https://github.com/dened/app_lock/releases/download/v1.9.0/app-release.apk",
+  "releaseNotes": "### Added\n\n- Встроенное автообновление приложения через Firebase Hosting (`AppUpdateManager`, `UpdateBanner`, кнопка «Проверить обновления» в `SettingsTab`, `FileProvider` + `REQUEST_INSTALL_PACKAGES` и автоматическая публикация `version.json` и `app-release.apk` в `release.py`)."
+}

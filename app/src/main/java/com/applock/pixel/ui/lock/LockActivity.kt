@@ -33,6 +33,7 @@ import com.applock.pixel.data.ChallengeType
 import com.applock.pixel.data.MathSessionProblemRecord
 import com.applock.pixel.data.WhatSoundedSettings
 import com.applock.pixel.data.db.ChallengeTaskRecordEntity
+import com.applock.pixel.data.remote.RemoteGameConfig
 import com.applock.pixel.domain.AdaptiveDifficultyEngine
 import com.applock.pixel.domain.MusicalAnimalsEngine
 import com.applock.pixel.domain.TaskOutcome
@@ -43,6 +44,7 @@ import com.applock.pixel.ui.audio.SoundPoolAudioPlayer
 import com.applock.pixel.ui.lock.components.jsonSaver
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 class LockActivity : FragmentActivity() {
 
@@ -123,6 +125,21 @@ class LockActivity : FragmentActivity() {
             val launchedFromSettings =
                 activeIntent.getBooleanExtra(EXTRA_LAUNCHED_FROM_SETTINGS, false)
 
+            val remoteCommandId =
+                activeIntent.getStringExtra(EXTRA_REMOTE_COMMAND_ID) ?: ""
+
+            val remoteGameConfigJson =
+                activeIntent.getStringExtra(EXTRA_REMOTE_GAME_CONFIG_JSON)
+
+            val remoteMessageText =
+                activeIntent.getStringExtra(EXTRA_REMOTE_MESSAGE_TEXT) ?: ""
+
+            val remoteMessageDurationSec =
+                activeIntent.getIntExtra(EXTRA_REMOTE_MESSAGE_DURATION_SEC, 10)
+
+            val isRemoteChallenge = lockMode == MODE_REMOTE_CHALLENGE
+            val isRemoteMessage = lockMode == MODE_REMOTE_MESSAGE
+
             val challengeTypeName =
                 activeIntent.getStringExtra(EXTRA_CHALLENGE_TYPE)
                     ?: ChallengeType.MATH.name
@@ -140,37 +157,56 @@ class LockActivity : FragmentActivity() {
 
             val settings = settingsState ?: return@setContent
             val pendingChallenges = pendingChallengesState ?: return@setContent
-            val pendingChallenge = pendingChallenges[targetPackage]
+            val pendingChallenge = if (isRemoteChallenge) null else pendingChallenges[targetPackage]
             val effectiveChallengeType = pendingChallenge?.challengeType ?: challengeType
             val scope = rememberCoroutineScope()
 
-            LaunchedEffect(settings.lockingEnabled, launchedFromSettings) {
-                if (!launchedFromSettings && !settings.lockingEnabled) {
+            LaunchedEffect(settings.lockingEnabled, launchedFromSettings, lockMode) {
+                if (!launchedFromSettings &&
+                    !isRemoteChallenge &&
+                    !isRemoteMessage &&
+                    !settings.lockingEnabled
+                ) {
                     finish()
                 }
             }
 
             BackHandler {
-                if (launchedFromSettings) {
-                    finish()
-                } else {
-                    goHome()
+                when {
+                    isRemoteMessage -> Unit
+                    launchedFromSettings -> finish()
+                    else -> goHome()
                 }
             }
 
             MaterialTheme {
-                key(targetPackage, lockMode, effectiveChallengeType) {
+                key(targetPackage, lockMode, effectiveChallengeType, remoteCommandId) {
                     var sessionStartedAt by rememberSaveable(
                         targetPackage,
                         lockMode,
-                        effectiveChallengeType
+                        effectiveChallengeType,
+                        remoteCommandId
                     ) {
                         mutableLongStateOf(
                             pendingChallenge?.sessionStartedAt?.takeIf { it > 0L }
                                 ?: System.currentTimeMillis()
                         )
                     }
-                    val statsAppLabel = if (targetPackage.isBlank()) "Тестовый запуск" else appLabel
+                    val statsAppLabel = when {
+                        isRemoteChallenge -> "Удалённый запуск"
+                        targetPackage.isBlank() -> "Тестовый запуск"
+                        else -> appLabel
+                    }
+                    val remoteConfig = remember(remoteGameConfigJson, isRemoteChallenge) {
+                        if (!isRemoteChallenge || remoteGameConfigJson.isNullOrBlank()) {
+                            null
+                        } else {
+                            runCatching {
+                                Json { ignoreUnknownKeys = true }
+                                    .decodeFromString<RemoteGameConfig>(remoteGameConfigJson)
+                            }.getOrNull()
+                        }
+                    }
                     var mathSessionSolved by rememberSaveable(
                         targetPackage,
                         lockMode,
@@ -265,15 +301,32 @@ class LockActivity : FragmentActivity() {
                     }
 
                     when (lockMode) {
-                        MODE_CHALLENGE -> {
+                        MODE_REMOTE_MESSAGE -> {
+                            RemoteMessageScreen(
+                                text = remoteMessageText,
+                                durationSeconds = remoteMessageDurationSec,
+                                onTimeout = { finish() }
+                            )
+                        }
+
+                        MODE_CHALLENGE, MODE_REMOTE_CHALLENGE -> {
                             when (effectiveChallengeType) {
                                 ChallengeType.MATH -> {
-                                    val savedMath = pendingChallenge?.matchingMathState(
-                                        settings = settings.mathSettings
-                                    )
+                                    val effectiveMathSettings = if (isRemoteChallenge && remoteConfig != null) {
+                                        remoteConfig.applyToMath(settings.mathSettings)
+                                    } else {
+                                        settings.mathSettings
+                                    }
+                                    val savedMath = if (isRemoteChallenge) {
+                                        null
+                                    } else {
+                                        pendingChallenge?.matchingMathState(
+                                            settings = effectiveMathSettings
+                                        )
+                                    }
                                     MathChallengeScreen(
                                         appLabel = appLabel,
-                                        mathSettings = settings.mathSettings,
+                                        mathSettings = effectiveMathSettings,
                                         repository = app.repository,
                                         initialProblem = savedMath?.first,
                                         initialSolvedCount = savedMath?.second ?: 0,
@@ -281,13 +334,15 @@ class LockActivity : FragmentActivity() {
                                         initialSessionErrorsCount = mathSessionErrors,
                                         initialSessionProblems = mathSessionProblems,
                                         onProblemChanged = { problem, solvedCount ->
-                                            app.applicationScope.launch {
-                                                app.repository.savePendingMathState(
-                                                    packageName = targetPackage,
-                                                    problem = problem,
-                                                    solvedCount = solvedCount,
-                                                    mathSettings = settings.mathSettings
-                                                )
+                                            if (!isRemoteChallenge && targetPackage.isNotBlank()) {
+                                                app.applicationScope.launch {
+                                                    app.repository.savePendingMathState(
+                                                        packageName = targetPackage,
+                                                        problem = problem,
+                                                        solvedCount = solvedCount,
+                                                        mathSettings = effectiveMathSettings
+                                                    )
+                                                }
                                             }
                                         },
                                         onSessionProgressChanged = { solved, errors ->
@@ -328,7 +383,7 @@ class LockActivity : FragmentActivity() {
                                                     )
                                                 )
                                             }
-                                            if (launchedFromSettings) {
+                                            if (launchedFromSettings || isRemoteChallenge) {
                                                 finish()
                                             } else {
                                                 app.sessionManager.onChallengeCompleted()
@@ -343,21 +398,35 @@ class LockActivity : FragmentActivity() {
                                 }
 
                                 ChallengeType.MEMORY -> {
-                                    MemoryChallengeScreen(
-                                        appLabel = appLabel,
-                                        columns = settings.memoryColumns,
-                                        rows = settings.memoryRows,
-                                        settings = settings.memorySettings,
-                                        initialGameState = pendingChallenge?.matchingMemoryState(
+                                    val effectiveMemorySettings = if (isRemoteChallenge && remoteConfig != null) {
+                                        remoteConfig.applyToMemory(settings.memorySettings)
+                                    } else {
+                                        settings.memorySettings.copy(
                                             columns = settings.memoryColumns,
                                             rows = settings.memoryRows
-                                        ),
+                                        ).sanitized()
+                                    }
+                                    MemoryChallengeScreen(
+                                        appLabel = appLabel,
+                                        columns = effectiveMemorySettings.columns,
+                                        rows = effectiveMemorySettings.rows,
+                                        settings = effectiveMemorySettings,
+                                        initialGameState = if (isRemoteChallenge) {
+                                            null
+                                        } else {
+                                            pendingChallenge?.matchingMemoryState(
+                                                columns = effectiveMemorySettings.columns,
+                                                rows = effectiveMemorySettings.rows
+                                            )
+                                        },
                                         onGameStateChanged = { gameState ->
-                                            app.applicationScope.launch {
-                                                app.repository.savePendingMemoryState(
-                                                    packageName = targetPackage,
-                                                    gameState = gameState
-                                                )
+                                            if (!isRemoteChallenge && targetPackage.isNotBlank()) {
+                                                app.applicationScope.launch {
+                                                    app.repository.savePendingMemoryState(
+                                                        packageName = targetPackage,
+                                                        gameState = gameState
+                                                    )
+                                                }
                                             }
                                         },
                                         onSessionStats = { flips, ideal ->
@@ -390,7 +459,7 @@ class LockActivity : FragmentActivity() {
                                                 )
                                             }
 
-                                            if (launchedFromSettings) {
+                                            if (launchedFromSettings || isRemoteChallenge) {
                                                 finish()
                                             } else {
                                                 app.sessionManager
@@ -407,11 +476,19 @@ class LockActivity : FragmentActivity() {
                                 }
 
                                 ChallengeType.WHAT_CHANGED -> {
-                                    val wcSettings = settings.whatChangedSettings.sanitized()
-                                    val savedWc = WhatChangedEngine.decodeState(
-                                        pendingChallenge?.statePayloadJson
-                                    )?.takeIf {
-                                        WhatChangedEngine.matchesSettings(it, wcSettings) && !it.isCompleted
+                                    val wcSettings = if (isRemoteChallenge && remoteConfig != null) {
+                                        remoteConfig.applyToWhatChanged(settings.whatChangedSettings)
+                                    } else {
+                                        settings.whatChangedSettings.sanitized()
+                                    }
+                                    val savedWc = if (isRemoteChallenge) {
+                                        null
+                                    } else {
+                                        WhatChangedEngine.decodeState(
+                                            pendingChallenge?.statePayloadJson
+                                        )?.takeIf {
+                                            WhatChangedEngine.matchesSettings(it, wcSettings) && !it.isCompleted
+                                        }
                                     }
                                     WhatChangedChallengeScreen(
                                         appLabel = appLabel,
@@ -479,7 +556,7 @@ class LockActivity : FragmentActivity() {
                                                     )
                                                 )
                                             }
-                                            if (launchedFromSettings) {
+                                            if (launchedFromSettings || isRemoteChallenge) {
                                                 finish()
                                             } else {
                                                 app.sessionManager.onChallengeCompleted()
@@ -494,11 +571,19 @@ class LockActivity : FragmentActivity() {
                                 }
 
                                 ChallengeType.MUSICAL_ANIMALS -> {
-                                    val maSettings = settings.musicalAnimalsSettings.sanitized()
-                                    val savedMa = MusicalAnimalsEngine.decodeState(
-                                        pendingChallenge?.statePayloadJson
-                                    )?.takeIf {
-                                        MusicalAnimalsEngine.matchesSettings(it, maSettings) && !it.isCompleted
+                                    val maSettings = if (isRemoteChallenge && remoteConfig != null) {
+                                        remoteConfig.applyToMusicalAnimals(settings.musicalAnimalsSettings)
+                                    } else {
+                                        settings.musicalAnimalsSettings.sanitized()
+                                    }
+                                    val savedMa = if (isRemoteChallenge) {
+                                        null
+                                    } else {
+                                        MusicalAnimalsEngine.decodeState(
+                                            pendingChallenge?.statePayloadJson
+                                        )?.takeIf {
+                                            MusicalAnimalsEngine.matchesSettings(it, maSettings) && !it.isCompleted
+                                        }
                                     }
                                     val audioPlayer = remember(this@LockActivity) {
                                         SoundPoolAudioPlayer(this@LockActivity)
@@ -581,7 +666,7 @@ class LockActivity : FragmentActivity() {
                                                     )
                                                 )
                                             }
-                                            if (launchedFromSettings) {
+                                            if (launchedFromSettings || isRemoteChallenge) {
                                                 finish()
                                             } else {
                                                 app.sessionManager.onChallengeCompleted()
@@ -596,11 +681,19 @@ class LockActivity : FragmentActivity() {
                                 }
 
                                 ChallengeType.WHAT_SOUNDED -> {
-                                    val wsSettings = settings.whatSoundedSettings.sanitized()
-                                    val savedWs = WhatSoundedEngine.decodeState(
-                                        pendingChallenge?.statePayloadJson
-                                    )?.takeIf {
-                                        WhatSoundedEngine.matchesSettings(it, wsSettings) && !it.isCompleted
+                                    val wsSettings = if (isRemoteChallenge && remoteConfig != null) {
+                                        remoteConfig.applyToWhatSounded(settings.whatSoundedSettings)
+                                    } else {
+                                        settings.whatSoundedSettings.sanitized()
+                                    }
+                                    val savedWs = if (isRemoteChallenge) {
+                                        null
+                                    } else {
+                                        WhatSoundedEngine.decodeState(
+                                            pendingChallenge?.statePayloadJson
+                                        )?.takeIf {
+                                            WhatSoundedEngine.matchesSettings(it, wsSettings) && !it.isCompleted
+                                        }
                                     }
                                     val audioPlayer = remember(this@LockActivity) {
                                         SoundPoolAudioPlayer(this@LockActivity)
@@ -722,7 +815,7 @@ class LockActivity : FragmentActivity() {
                                                     )
                                                 )
                                             }
-                                            if (launchedFromSettings) {
+                                            if (launchedFromSettings || isRemoteChallenge) {
                                                 finish()
                                             } else {
                                                 app.sessionManager.onChallengeCompleted()
@@ -809,7 +902,7 @@ class LockActivity : FragmentActivity() {
             )
         )
 
-        if (lockMode == MODE_CHALLENGE && !activeChallengeFinished) {
+        if ((lockMode == MODE_CHALLENGE || lockMode == MODE_REMOTE_CHALLENGE) && !activeChallengeFinished) {
             val app = application as AppLockApplication
             val now = System.currentTimeMillis()
             val startedAt = activeChallengeSessionStartedAt.takeIf { it > 0L } ?: now
@@ -897,8 +990,14 @@ class LockActivity : FragmentActivity() {
         const val EXTRA_CHALLENGE_TYPE = "extra_challenge_type"
         const val EXTRA_IS_HARD_LOCK = "extra_is_hard_lock"
         const val EXTRA_LAUNCHED_FROM_SETTINGS = "extra_launched_from_settings"
+        const val EXTRA_REMOTE_COMMAND_ID = "extra_remote_command_id"
+        const val EXTRA_REMOTE_GAME_CONFIG_JSON = "extra_remote_game_config_json"
+        const val EXTRA_REMOTE_MESSAGE_TEXT = "extra_remote_message_text"
+        const val EXTRA_REMOTE_MESSAGE_DURATION_SEC = "extra_remote_message_duration_sec"
 
         const val MODE_INSTANT = "mode_instant"
         const val MODE_CHALLENGE = "mode_challenge"
+        const val MODE_REMOTE_CHALLENGE = "mode_remote_challenge"
+        const val MODE_REMOTE_MESSAGE = "mode_remote_message"
     }
 }

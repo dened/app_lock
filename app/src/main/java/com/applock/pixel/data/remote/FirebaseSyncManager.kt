@@ -16,12 +16,15 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.util.Collections
 
 data class RemoteAuthUser(
     val uid: String,
@@ -55,6 +58,13 @@ class FirebaseSyncManager(
 
     private var deviceListener: ListenerRegistration? = null
     private var profilesListener: ListenerRegistration? = null
+    private var commandsListener: ListenerRegistration? = null
+
+    private val processingCommandIds: MutableSet<String> =
+        Collections.synchronizedSet(mutableSetOf())
+
+    @Volatile
+    var onRemoteCommand: (suspend (RemoteCommand) -> Result<Unit>)? = null
 
     @Volatile
     private var currentDeviceId: String? = null
@@ -389,6 +399,88 @@ class FirebaseSyncManager(
                     }
                 }
             }
+
+            val commandsColRef = deviceDocRef.collection("commands")
+            commandsListener = commandsColRef
+                .whereEqualTo("status", "pending")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.w(TAG, "Commands listener error", error)
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null || snapshot.isEmpty) return@addSnapshotListener
+
+                    val docs = snapshot.documents.sortedBy {
+                        (it.get("createdAt") as? Number)?.toLong() ?: 0L
+                    }
+                    scope.launch {
+                        for (docSnap in docs) {
+                            val docId = docSnap.id
+                            if (!processingCommandIds.add(docId)) continue
+                            val data = docSnap.data.orEmpty()
+                            val command = RemoteCommandMapper.fromMap(data, docId)
+                            if (command == null) {
+                                markCommandStatus(
+                                    docRef = docSnap.reference,
+                                    status = "failed",
+                                    error = "Некорректный формат команды"
+                                )
+                                continue
+                            }
+                            val handler = onRemoteCommand
+                            val result = if (handler != null) {
+                                withContext(Dispatchers.Main) {
+                                    handler(command)
+                                }
+                            } else {
+                                Result.failure(IllegalStateException("Обработчик команд не зарегистрирован"))
+                            }
+                            result.onSuccess {
+                                markCommandStatus(
+                                    docRef = docSnap.reference,
+                                    status = "executed",
+                                    error = null
+                                )
+                                AppDiagnostics.logEvent(
+                                    "remote_command_executed",
+                                    mapOf(
+                                        "command_id" to command.id,
+                                        "command_type" to when (command) {
+                                            is RemoteCommand.LaunchGame -> "LAUNCH_GAME:${command.challengeType.name}"
+                                            is RemoteCommand.ShowMessage -> "SHOW_MESSAGE"
+                                        }
+                                    )
+                                )
+                            }.onFailure { err ->
+                                Log.w(TAG, "Failed to execute remote command $docId", err)
+                                markCommandStatus(
+                                    docRef = docSnap.reference,
+                                    status = "failed",
+                                    error = err.localizedMessage ?: err.javaClass.simpleName
+                                )
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
+    private suspend fun markCommandStatus(
+        docRef: com.google.firebase.firestore.DocumentReference,
+        status: String,
+        error: String?
+    ) {
+        val updates = mutableMapOf<String, Any>(
+            "status" to status,
+            "executedAt" to System.currentTimeMillis()
+        )
+        if (!error.isNullOrBlank()) {
+            updates["error"] = error
+        }
+        runCatching {
+            docRef.set(updates, SetOptions.merge()).await()
+        }.onFailure { e ->
+            Log.w(TAG, "Failed to update command status", e)
         }
     }
 
@@ -488,6 +580,9 @@ class FirebaseSyncManager(
         deviceListener = null
         profilesListener?.remove()
         profilesListener = null
+        commandsListener?.remove()
+        commandsListener = null
+        processingCommandIds.clear()
     }
 
     private fun FirebaseUser.toRemoteUser(): RemoteAuthUser = RemoteAuthUser(

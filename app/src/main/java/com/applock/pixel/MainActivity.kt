@@ -77,6 +77,8 @@ import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.InstalledAppsLoader
 import com.applock.pixel.ui.adaptive.adaptiveWindowLayout
 import com.applock.pixel.ui.components.DevBadge
+import com.applock.pixel.ui.components.UpdateBanner
+import com.applock.pixel.update.AppUpdateState
 import com.applock.pixel.ui.lock.BiometricPatternLockScreen
 import com.applock.pixel.ui.lock.LockActivity
 import com.applock.pixel.ui.screens.AvailableAppsTab
@@ -133,8 +135,14 @@ class MainActivity : FragmentActivity() {
 
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_STOP && !isChangingConfigurations) {
-                            mainViewModel.onAppLeftForeground()
+                        when (event) {
+                            Lifecycle.Event.ON_RESUME -> mainViewModel.onResumeCheckInstallPermission(app)
+                            Lifecycle.Event.ON_STOP -> {
+                                if (!isChangingConfigurations) {
+                                    mainViewModel.onAppLeftForeground()
+                                }
+                            }
+                            else -> Unit
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -174,6 +182,7 @@ class MainActivity : FragmentActivity() {
                             MainContent(
                                 settings = current,
                                 app = app,
+                                mainViewModel = mainViewModel,
                                 onToggleLocking = { enabled ->
                                     if (enabled) mainViewModel.onUnlocked()
                                     scope.launch { app.repository.setLockingEnabled(enabled) }
@@ -192,6 +201,7 @@ class MainActivity : FragmentActivity() {
 private fun MainContent(
     settings: AppLockSettings,
     app: AppLockApplication,
+    mainViewModel: MainViewModel,
     onToggleLocking: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -217,6 +227,7 @@ private fun MainContent(
 
     LaunchedEffect(Unit) {
         installedApps = InstalledAppsLoader.loadLaunchableApps(context)
+        mainViewModel.checkForUpdates(manual = false)
     }
 
     val currentEditingProfile = editingProfile
@@ -385,6 +396,22 @@ private fun MainContent(
                             .widthIn(max = MAIN_CONTENT_MAX_WIDTH)
                             .fillMaxWidth()
                     ) {
+                        UpdateBanner(
+                            state = mainViewModel.updateState,
+                            dismissed = mainViewModel.updateDismissedForSession,
+                            onDownloadAndInstall = { info ->
+                                mainViewModel.startDownloadAndInstall(app, info)
+                            },
+                            onOpenInstallPermission = {
+                                mainViewModel.openInstallPermissionSettings(app)
+                            },
+                            onInstallReady = { state ->
+                                mainViewModel.installReadyApk(app, state)
+                            },
+                            onDismiss = {
+                                mainViewModel.dismissUpdateBanner()
+                            }
+                        )
                         val masterBanner: @Composable () -> Unit = {
                             MasterLockSwitchBanner(
                                 settings = settings,
@@ -521,6 +548,10 @@ private fun MainContent(
                                     },
                                     onRemoteSyncNow = {
                                         app.firebaseSyncManager.syncNow()
+                                    },
+                                    updateState = mainViewModel.updateState,
+                                    onCheckForUpdates = {
+                                        mainViewModel.checkForUpdates(manual = true)
                                     }
                                 )
                             }

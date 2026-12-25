@@ -1,5 +1,11 @@
 ## Unreleased
 
+## 1.9.0 - 2026-12-25
+
+### Added
+
+- Встроенное автообновление приложения через Firebase Hosting (`AppUpdateManager`, `UpdateBanner`, кнопка «Проверить обновления» в `SettingsTab`, `FileProvider` + `REQUEST_INSTALL_PACKAGES` и автоматическая публикация `version.json` и `app-release.apk` в `release.py`).
+
 ## 1.8.0 - 2026-12-25
 
 ### Added

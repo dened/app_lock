@@ -46,11 +46,13 @@ const state = {
   selectedDeviceId: null,
   profiles: [],
   sessions: [],
+  commands: [],
   activeTab: "profiles",
   statsDays: 1,
   unsubDevices: null,
   unsubProfiles: null,
   unsubSessions: null,
+  unsubCommands: null,
   editingProfile: null
 };
 
@@ -130,6 +132,7 @@ onAuthStateChanged(auth, (user) => {
   if (state.unsubDevices) { state.unsubDevices(); state.unsubDevices = null; }
   if (state.unsubProfiles) { state.unsubProfiles(); state.unsubProfiles = null; }
   if (state.unsubSessions) { state.unsubSessions(); state.unsubSessions = null; }
+  if (state.unsubCommands) { state.unsubCommands(); state.unsubCommands = null; }
 
   if (!user) {
     authView.classList.remove("hidden");
@@ -138,6 +141,7 @@ onAuthStateChanged(auth, (user) => {
     state.selectedDeviceId = null;
     state.profiles = [];
     state.sessions = [];
+    state.commands = [];
     return;
   }
 
@@ -167,8 +171,10 @@ function selectDevice(deviceId) {
   state.selectedDeviceId = deviceId;
   if (state.unsubProfiles) { state.unsubProfiles(); state.unsubProfiles = null; }
   if (state.unsubSessions) { state.unsubSessions(); state.unsubSessions = null; }
+  if (state.unsubCommands) { state.unsubCommands(); state.unsubCommands = null; }
   state.profiles = [];
   state.sessions = [];
+  state.commands = [];
 
   if (state.user && deviceId) {
     const profCol = collection(db, "users", state.user.uid, "devices", deviceId, "profiles");
@@ -185,6 +191,16 @@ function selectDevice(deviceId) {
     state.unsubSessions = onSnapshot(sessQuery, (snapshot) => {
       state.sessions = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
       renderStats();
+    });
+
+    const cmdQuery = query(
+      collection(db, "users", state.user.uid, "devices", deviceId, "commands"),
+      orderBy("createdAt", "desc"),
+      limit(15)
+    );
+    state.unsubCommands = onSnapshot(cmdQuery, (snapshot) => {
+      state.commands = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderRemoteCommands();
     });
   }
   renderDevices();
@@ -640,6 +656,7 @@ function escapeHtml(str) {
 
 // Sub-tabs & Statistics
 const tabProfilesEl = document.getElementById("tab-profiles");
+const tabRemoteEl = document.getElementById("tab-remote");
 const tabStatsEl = document.getElementById("tab-stats");
 
 document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -647,9 +664,12 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     state.activeTab = btn.dataset.tab;
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
     tabProfilesEl.classList.toggle("hidden", state.activeTab !== "profiles");
+    tabRemoteEl.classList.toggle("hidden", state.activeTab !== "remote");
     tabStatsEl.classList.toggle("hidden", state.activeTab !== "stats");
     if (state.activeTab === "stats") {
       renderStats();
+    } else if (state.activeTab === "remote") {
+      renderRemoteCommands();
     }
   });
 });
@@ -767,4 +787,269 @@ function formatDuration(ms) {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return m > 0 ? `${m} мин ${s} с` : `${s} с`;
+}
+
+// Remote Actions (Messages & Games)
+const remoteMsgForm = document.getElementById("remote-message-form");
+const remoteMsgText = document.getElementById("remote-msg-text");
+const remoteMsgDuration = document.getElementById("remote-msg-duration");
+const remoteGameForm = document.getElementById("remote-game-form");
+const remoteGameType = document.getElementById("remote-game-type");
+const remoteGameConfigFields = document.getElementById("remote-game-config-fields");
+const remoteCommandsList = document.getElementById("remote-commands-list");
+
+document.querySelectorAll(".msg-duration-preset").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    remoteMsgDuration.value = btn.dataset.sec || "15";
+  });
+});
+
+async function sendRemoteCommand(payload) {
+  if (!state.user || !state.selectedDeviceId) return;
+  const id = crypto.randomUUID();
+  const cmdDoc = {
+    id,
+    status: "pending",
+    createdAt: Date.now(),
+    ...payload
+  };
+  await setDoc(
+    doc(db, "users", state.user.uid, "devices", state.selectedDeviceId, "commands", id),
+    cmdDoc
+  );
+}
+
+remoteMsgForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = remoteMsgText.value.trim();
+  if (!text) return;
+  const durationSeconds = Math.min(300, Math.max(3, parseInt(remoteMsgDuration.value, 10) || 15));
+  await sendRemoteCommand({
+    type: "SHOW_MESSAGE",
+    text: text.slice(0, 500),
+    durationSeconds
+  });
+  remoteMsgText.value = "";
+});
+
+function renderRemoteGameConfigFields() {
+  const game = remoteGameType.value;
+  if (game === "MEMORY") {
+    remoteGameConfigFields.innerHTML = `
+      <div class="row gap-sm wrap">
+        <span class="muted small" style="align-self:center;">Размер:</span>
+        <button type="button" class="btn btn-secondary btn-sm mem-size-preset" data-cols="3" data-rows="3">3×3</button>
+        <button type="button" class="btn btn-secondary btn-sm mem-size-preset" data-cols="4" data-rows="4">4×4</button>
+        <button type="button" class="btn btn-secondary btn-sm mem-size-preset" data-cols="5" data-rows="6">5×6</button>
+      </div>
+      <div class="grid-2">
+        <label class="field">
+          <span>Колонок (2–8)</span>
+          <input type="number" id="cfg-mem-cols" min="2" max="8" value="3" required />
+        </label>
+        <label class="field">
+          <span>Строк (2–8)</span>
+          <input type="number" id="cfg-mem-rows" min="2" max="8" value="3" required />
+        </label>
+      </div>
+      <label class="field">
+        <span>Предпросмотр (сек, 0–10)</span>
+        <input type="number" id="cfg-mem-preview" min="0" max="10" value="0" />
+      </label>
+    `;
+    remoteGameConfigFields.querySelectorAll(".mem-size-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("cfg-mem-cols").value = btn.dataset.cols;
+        document.getElementById("cfg-mem-rows").value = btn.dataset.rows;
+      });
+    });
+  } else if (game === "WHAT_SOUNDED") {
+    remoteGameConfigFields.innerHTML = `
+      <div class="grid-2">
+        <label class="field">
+          <span>Звёзд до снятия (1–10)</span>
+          <input type="number" id="cfg-ws-stars" min="1" max="10" value="5" required />
+        </label>
+        <label class="field">
+          <span>Количество звуков (1–3)</span>
+          <input type="number" id="cfg-ws-sounds" min="1" max="3" value="3" required />
+        </label>
+      </div>
+      <div class="grid-2">
+        <label class="field">
+          <span>Вариантов ответа (2–6)</span>
+          <input type="number" id="cfg-ws-choices" min="2" max="6" value="4" required />
+        </label>
+        <label class="row center gap-sm" style="align-self:end; padding-bottom:10px;">
+          <input type="checkbox" id="cfg-ws-same-group" />
+          <span>Звуки из одной группы</span>
+        </label>
+      </div>
+    `;
+  } else if (game === "MATH") {
+    remoteGameConfigFields.innerHTML = `
+      <div class="grid-2">
+        <label class="field">
+          <span>Примеров до снятия (1–5)</span>
+          <input type="number" id="cfg-math-count" min="1" max="5" value="3" required />
+        </label>
+        <label class="field">
+          <span>Слагаемых (2–5)</span>
+          <input type="number" id="cfg-math-addends" min="2" max="5" value="2" required />
+        </label>
+      </div>
+      <label class="field">
+        <span>Макс. число для удвоения (2–50)</span>
+        <input type="number" id="cfg-math-doubling" min="2" max="50" value="7" required />
+      </label>
+      <div class="row gap wrap">
+        <label class="row center gap-sm"><input type="checkbox" class="cfg-math-type" value="ADDITION" checked /><span>Сложение</span></label>
+        <label class="row center gap-sm"><input type="checkbox" class="cfg-math-type" value="DOUBLING" /><span>Удвоение</span></label>
+        <label class="row center gap-sm"><input type="checkbox" class="cfg-math-type" value="MISSING_ADDEND" /><span>Пропущенное</span></label>
+      </div>
+    `;
+  } else if (game === "WHAT_CHANGED") {
+    remoteGameConfigFields.innerHTML = `
+      <div class="grid-2">
+        <label class="field">
+          <span>Звёзд до снятия (1–10)</span>
+          <input type="number" id="cfg-wc-stars" min="1" max="10" value="3" required />
+        </label>
+        <label class="field">
+          <span>Предметов (3–6)</span>
+          <input type="number" id="cfg-wc-items" min="3" max="6" value="4" required />
+        </label>
+      </div>
+      <label class="field">
+        <span>Время запоминания (сек, 2–8)</span>
+        <input type="number" id="cfg-wc-memorize" min="2" max="8" value="4" required />
+      </label>
+      <div class="row gap wrap">
+        <label class="row center gap-sm"><input type="checkbox" class="cfg-wc-type" value="MISSING" checked /><span>Пропало</span></label>
+        <label class="row center gap-sm"><input type="checkbox" class="cfg-wc-type" value="SWAPPED" /><span>Поменялись</span></label>
+        <label class="row center gap-sm"><input type="checkbox" class="cfg-wc-type" value="REPLACED" /><span>Заменили</span></label>
+      </div>
+    `;
+  } else if (game === "MUSICAL_ANIMALS") {
+    remoteGameConfigFields.innerHTML = `
+      <div class="grid-2">
+        <label class="field">
+          <span>Звёзд до снятия (1–10)</span>
+          <input type="number" id="cfg-ma-stars" min="1" max="10" value="3" required />
+        </label>
+        <label class="field">
+          <span>Длина серии (2–6)</span>
+          <input type="number" id="cfg-ma-seq" min="2" max="6" value="3" required />
+        </label>
+      </div>
+      <label class="field">
+        <span>Зверят на экране (3–6)</span>
+        <input type="number" id="cfg-ma-animals" min="3" max="6" value="4" required />
+      </label>
+    `;
+  }
+}
+
+remoteGameType.addEventListener("change", renderRemoteGameConfigFields);
+renderRemoteGameConfigFields();
+
+remoteGameForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const game = remoteGameType.value;
+  let gameConfig = {};
+
+  if (game === "MEMORY") {
+    gameConfig = {
+      columns: Math.min(8, Math.max(2, parseInt(document.getElementById("cfg-mem-cols").value, 10) || 3)),
+      rows: Math.min(8, Math.max(2, parseInt(document.getElementById("cfg-mem-rows").value, 10) || 3)),
+      previewSeconds: Math.min(10, Math.max(0, parseInt(document.getElementById("cfg-mem-preview").value, 10) || 0))
+    };
+  } else if (game === "WHAT_SOUNDED") {
+    const choiceCount = Math.min(6, Math.max(2, parseInt(document.getElementById("cfg-ws-choices").value, 10) || 4));
+    const soundCount = Math.min(3, Math.min(choiceCount, Math.max(1, parseInt(document.getElementById("cfg-ws-sounds").value, 10) || 3)));
+    gameConfig = {
+      requiredStars: Math.min(10, Math.max(1, parseInt(document.getElementById("cfg-ws-stars").value, 10) || 5)),
+      customSoundCount: soundCount,
+      customChoiceCount: choiceCount,
+      customSameGroup: Boolean(document.getElementById("cfg-ws-same-group").checked),
+      autoDifficulty: false
+    };
+  } else if (game === "MATH") {
+    const enabledTypes = [...remoteGameConfigFields.querySelectorAll(".cfg-math-type:checked")].map((el) => el.value);
+    gameConfig = {
+      requiredCount: Math.min(5, Math.max(1, parseInt(document.getElementById("cfg-math-count").value, 10) || 3)),
+      additionAddendCount: Math.min(5, Math.max(2, parseInt(document.getElementById("cfg-math-addends").value, 10) || 2)),
+      doublingMaxNumber: Math.min(50, Math.max(2, parseInt(document.getElementById("cfg-math-doubling").value, 10) || 7)),
+      enabledTypes: enabledTypes.length > 0 ? enabledTypes : ["ADDITION"]
+    };
+  } else if (game === "WHAT_CHANGED") {
+    const enabledTypes = [...remoteGameConfigFields.querySelectorAll(".cfg-wc-type:checked")].map((el) => el.value);
+    gameConfig = {
+      requiredStars: Math.min(10, Math.max(1, parseInt(document.getElementById("cfg-wc-stars").value, 10) || 3)),
+      itemCount: Math.min(6, Math.max(3, parseInt(document.getElementById("cfg-wc-items").value, 10) || 4)),
+      memorizeSeconds: Math.min(8, Math.max(2, parseInt(document.getElementById("cfg-wc-memorize").value, 10) || 4)),
+      enabledTypes: enabledTypes.length > 0 ? enabledTypes : ["MISSING"]
+    };
+  } else if (game === "MUSICAL_ANIMALS") {
+    gameConfig = {
+      requiredStars: Math.min(10, Math.max(1, parseInt(document.getElementById("cfg-ma-stars").value, 10) || 3)),
+      sequenceLength: Math.min(6, Math.max(2, parseInt(document.getElementById("cfg-ma-seq").value, 10) || 3)),
+      animalCount: Math.min(6, Math.max(3, parseInt(document.getElementById("cfg-ma-animals").value, 10) || 4))
+    };
+  }
+
+  await sendRemoteCommand({
+    type: "LAUNCH_GAME",
+    challengeType: game,
+    gameConfig
+  });
+});
+
+function formatRemoteCommandSummary(cmd) {
+  if (cmd.type === "SHOW_MESSAGE") {
+    return `💬 Сообщение (${cmd.durationSeconds || 10} с): «${cmd.text || ""}»`;
+  }
+  const gameName = CHALLENGE_LABELS[cmd.challengeType] || cmd.challengeType || "Игра";
+  const cfg = cmd.gameConfig || {};
+  const details = [];
+  if (cmd.challengeType === "MEMORY" && cfg.columns && cfg.rows) {
+    details.push(`${cfg.columns}×${cfg.rows}`);
+  }
+  if (cmd.challengeType === "WHAT_SOUNDED") {
+    if (cfg.customSoundCount) details.push(`${cfg.customSoundCount} зв.`);
+    if (cfg.requiredStars) details.push(`${cfg.requiredStars} ★`);
+  }
+  if (cmd.challengeType === "MATH" && cfg.requiredCount) {
+    details.push(`${cfg.requiredCount} прим.`);
+  }
+  if ((cmd.challengeType === "WHAT_CHANGED" || cmd.challengeType === "MUSICAL_ANIMALS") && cfg.requiredStars) {
+    details.push(`${cfg.requiredStars} ★`);
+  }
+  return `🎮 ${gameName}${details.length ? ` (${details.join(", ")})` : ""}`;
+}
+
+function renderRemoteCommands() {
+  if (!remoteCommandsList) return;
+  if (state.commands.length === 0) {
+    remoteCommandsList.innerHTML = '<span class="muted small">Команды ещё не отправлялись</span>';
+    return;
+  }
+  remoteCommandsList.innerHTML = state.commands.map((cmd) => {
+    const dt = new Date(cmd.createdAt || 0).toLocaleString("ru-RU", {
+      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"
+    });
+    const status = cmd.status || "pending";
+    const badgeClass = status === "executed" ? "badge-active" : (status === "failed" ? "badge-danger" : "badge-info");
+    const statusLabel = status === "executed" ? "Выполнено" : (status === "failed" ? "Ошибка" : "Ожидает");
+    const errText = status === "failed" && cmd.error ? ` • ${escapeHtml(cmd.error)}` : "";
+    return `
+      <div class="session-row">
+        <div>
+          <strong>${escapeHtml(formatRemoteCommandSummary(cmd))}</strong>
+          <div class="muted small">${dt}${errText}</div>
+        </div>
+        <span class="badge ${badgeClass}">${statusLabel}</span>
+      </div>
+    `;
+  }).join("");
 }

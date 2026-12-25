@@ -106,6 +106,7 @@
             <!-- Device Sub-tabs -->
             <div class="tabs-bar">
               <button type="button" class="tab-btn active" data-tab="profiles">Профили и блокировка</button>
+              <button type="button" class="tab-btn" data-tab="remote">Удалённое действие</button>
               <button type="button" class="tab-btn" data-tab="stats">Статистика</button>
             </div>
 
@@ -131,6 +132,74 @@
 
               <!-- Profiles List -->
               <div id="profiles-list" class="profiles-grid"></div>
+            </div>
+
+            <!-- Remote Actions Tab -->
+            <div id="tab-remote" class="stack hidden">
+              <div class="grid-2">
+                <!-- Send Message Card -->
+                <div class="card stack">
+                  <div>
+                    <h3>Сообщение на экран</h3>
+                    <p class="muted small">Текст появится крупным шрифтом поверх экрана с прогрессбаром до автоматического скрытия.</p>
+                  </div>
+
+                  <form id="remote-message-form" class="stack">
+                    <label class="field">
+                      <span>Текст сообщения</span>
+                      <textarea id="remote-msg-text" required maxlength="500" placeholder="Например: Пора ужинать! Положи телефон через 10 секунд."></textarea>
+                    </label>
+
+                    <label class="field">
+                      <span>Длительность показа (сек, 3–300)</span>
+                      <input type="number" id="remote-msg-duration" min="3" max="300" value="15" required />
+                    </label>
+
+                    <div class="row gap-sm wrap">
+                      <button type="button" class="btn btn-secondary btn-sm msg-duration-preset" data-sec="5">5 сек</button>
+                      <button type="button" class="btn btn-secondary btn-sm msg-duration-preset" data-sec="15">15 сек</button>
+                      <button type="button" class="btn btn-secondary btn-sm msg-duration-preset" data-sec="30">30 сек</button>
+                      <button type="button" class="btn btn-secondary btn-sm msg-duration-preset" data-sec="60">1 мин</button>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Отправить сообщение</button>
+                  </form>
+                </div>
+
+                <!-- Launch Game Card -->
+                <div class="card stack">
+                  <div>
+                    <h3>Запуск игры на устройстве</h3>
+                    <p class="muted small">Игра запустится на устройстве с выбранными параметрами независимо от текущего профиля.</p>
+                  </div>
+
+                  <form id="remote-game-form" class="stack">
+                    <label class="field">
+                      <span>Игра</span>
+                      <select id="remote-game-type">
+                        <option value="MEMORY">Мемо</option>
+                        <option value="WHAT_SOUNDED">Что звучало?</option>
+                        <option value="MATH">Математика</option>
+                        <option value="WHAT_CHANGED">Что изменилось?</option>
+                        <option value="MUSICAL_ANIMALS">Музыкальные зверята</option>
+                      </select>
+                    </label>
+
+                    <div id="remote-game-config-fields" class="stack"></div>
+
+                    <button type="submit" class="btn btn-primary">Запустить игру</button>
+                  </form>
+                </div>
+              </div>
+
+              <!-- Commands History -->
+              <div class="card stack">
+                <div class="row between center">
+                  <h4>История удалённых команд</h4>
+                  <span class="muted small">Обновляется в реальном времени</span>
+                </div>
+                <div id="remote-commands-list" class="stack"></div>
+              </div>
             </div>
 
             <div id="tab-stats" class="stack hidden">
