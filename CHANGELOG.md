@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 1.7.0 - 2026-12-25
+
 ### Added
 
 - Удалённое управление профилями, активным профилем, включением/выключением блокировки и облачной статистикой через Cloud Firestore и Firebase Auth (`FirebaseSyncManager`, `RemoteProfileMapper`, `RemoteStatsMapper`, `RemoteControlCard` в `SettingsTab`), с раздельными настройками для каждого устройства (`deviceId`) и автоматическим закрытием `LockActivity` при удалённом отключении блокировки.
