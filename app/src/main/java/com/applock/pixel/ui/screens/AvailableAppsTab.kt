@@ -40,7 +40,8 @@ fun AvailableAppsTab(
     unlockedPackages: Set<String>,
     timedPackages: Set<String>,
     protectSystemSettings: Boolean = true,
-    onToggleAvailable: (String, Boolean) -> Unit
+    onToggleAvailable: (String, Boolean) -> Unit,
+    headerContent: (@Composable () -> Unit)? = null
 ) {
     var query by remember { mutableStateOf("") }
     val selectedPackages = remember(apps, unlockedPackages, timedPackages, protectSystemSettings) {
@@ -58,74 +59,82 @@ fun AvailableAppsTab(
         InstalledAppsLoader.filterAndSortApps(apps, query, selectedPackages)
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = "По умолчанию все приложения заблокированы. Включите те, которые можно запускать без ограничений.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Поиск приложения...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(filtered, key = { it.packageName }) { app ->
-                val isTimed = app.packageName in timedPackages
-                val isAvailable = when {
-                    app.packageName == "com.android.settings" -> !protectSystemSettings
-                    isTimed -> false
-                    else -> app.packageName in unlockedPackages
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppIconBox(app)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (isTimed) "В списке ожидания" else app.packageName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isTimed) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Switch(
-                        checked = isAvailable,
-                        onCheckedChange = { checked -> onToggleAvailable(app.packageName, checked) }
-                    )
-                }
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        if (headerContent != null) {
+            item(key = "header_banner") {
+                headerContent()
             }
+        }
+
+        item(key = "description") {
+            Text(
+                text = "По умолчанию все приложения заблокированы. Включите те, которые можно запускать без ограничений.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+
+        item(key = "search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Поиск приложения...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+
+        items(filtered, key = { it.packageName }) { app ->
+            val isTimed = app.packageName in timedPackages
+            val isAvailable = when {
+                app.packageName == "com.android.settings" -> !protectSystemSettings
+                isTimed -> false
+                else -> app.packageName in unlockedPackages
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppIconBox(app)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isTimed) "В списке ожидания" else app.packageName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isTimed) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Switch(
+                    checked = isAvailable,
+                    onCheckedChange = { checked -> onToggleAvailable(app.packageName, checked) }
+                )
+            }
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
 }

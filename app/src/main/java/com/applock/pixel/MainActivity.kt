@@ -383,10 +383,17 @@ private fun MainContent(
                             .widthIn(max = MAIN_CONTENT_MAX_WIDTH)
                             .fillMaxWidth()
                     ) {
-                        MasterLockSwitchBanner(
-                            settings = settings,
-                            onToggle = onToggleLocking
-                        )
+                        val masterBanner: @Composable () -> Unit = {
+                            MasterLockSwitchBanner(
+                                settings = settings,
+                                onToggle = onToggleLocking
+                            )
+                        }
+                        if (selectedTab != MainTab.AVAILABLE.ordinal &&
+                            selectedTab != MainTab.TIMED.ordinal
+                        ) {
+                            masterBanner()
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -402,7 +409,8 @@ private fun MainContent(
                                         scope.launch {
                                             app.repository.setAppAvailable(pkg, available)
                                         }
-                                    }
+                                    },
+                                    headerContent = masterBanner
                                 )
 
                                 MainTab.TIMED.ordinal -> TimedLockTab(
@@ -422,7 +430,8 @@ private fun MainContent(
                                             app.profileRepository.resetActiveLockState()
                                             app.sessionManager.onChallengeCompleted()
                                         }
-                                    }
+                                    },
+                                    headerContent = masterBanner
                                 )
 
                                 MainTab.STATS.ordinal -> StatsTab(

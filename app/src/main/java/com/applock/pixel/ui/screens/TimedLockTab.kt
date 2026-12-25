@@ -57,7 +57,8 @@ fun TimedLockTab(
     onToggleWaitingApp: (String, Boolean) -> Unit,
     onOpenProfilesList: () -> Unit,
     onEditActiveProfile: () -> Unit,
-    onResetProgress: () -> Unit
+    onResetProgress: () -> Unit,
+    headerContent: (@Composable () -> Unit)? = null
 ) {
     var query by remember { mutableStateOf("") }
 
@@ -75,83 +76,93 @@ fun TimedLockTab(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        ActiveProfileBanner(
-            activeProfile = activeProfile,
-            activeLockState = activeLockState,
-            onOpenProfilesList = onOpenProfilesList,
-            onEditActiveProfile = onEditActiveProfile,
-            onResetProgress = onResetProgress
-        )
-
-        Text(
-            text = "Список ожидания: один общий таймер на все выбранные приложения. Ставится на паузу при выключении экрана и продолжается только при открытии приложения из списка. Доступные задания: $availableGamesLabel.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Поиск приложения...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(filtered, key = { it.packageName }) { app ->
-                val isInWaitingList = app.packageName in timedRules
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppIconBox(app)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (isInWaitingList) {
-                                    "По активному профилю"
-                                } else {
-                                    app.packageName
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isInWaitingList) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Switch(
-                        checked = isInWaitingList,
-                        onCheckedChange = { checked ->
-                            onToggleWaitingApp(app.packageName, checked)
-                        }
-                    )
-                }
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        if (headerContent != null) {
+            item(key = "header_banner") {
+                headerContent()
             }
+        }
+
+        item(key = "active_profile_banner") {
+            ActiveProfileBanner(
+                activeProfile = activeProfile,
+                activeLockState = activeLockState,
+                onOpenProfilesList = onOpenProfilesList,
+                onEditActiveProfile = onEditActiveProfile,
+                onResetProgress = onResetProgress
+            )
+        }
+
+        item(key = "description") {
+            Text(
+                text = "Список ожидания: один общий таймер на все выбранные приложения. Ставится на паузу при выключении экрана и продолжается только при открытии приложения из списка. Доступные задания: $availableGamesLabel.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+
+        item(key = "search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Поиск приложения...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+
+        items(filtered, key = { it.packageName }) { app ->
+            val isInWaitingList = app.packageName in timedRules
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppIconBox(app)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isInWaitingList) {
+                                "По активному профилю"
+                            } else {
+                                app.packageName
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isInWaitingList) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Switch(
+                    checked = isInWaitingList,
+                    onCheckedChange = { checked ->
+                        onToggleWaitingApp(app.packageName, checked)
+                    }
+                )
+            }
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
 }

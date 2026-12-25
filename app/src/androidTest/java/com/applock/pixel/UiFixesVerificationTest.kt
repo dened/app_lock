@@ -1,16 +1,25 @@
 package com.applock.pixel
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.data.TimedAppRule
+import com.applock.pixel.domain.profile.ProfilePresets
 import com.applock.pixel.ui.InstalledAppInfo
 import com.applock.pixel.ui.lock.MemoryChallengeScreen
 import com.applock.pixel.ui.screens.AvailableAppsTab
@@ -185,5 +194,71 @@ class UiFixesVerificationTest {
         )
         Thread.sleep(450L)
         saveScreenshot("memo_3x3_gift_flipped")
+    }
+
+    @Test
+    fun availableAppsTab_headerScrollsWithAppList() {
+        val apps = (1..20).map { i ->
+            InstalledAppInfo("com.app$i", "App $i", null)
+        }
+        composeRule.setContent {
+            MaterialTheme {
+                Box(modifier = Modifier.height(300.dp)) {
+                    AvailableAppsTab(
+                        apps = apps,
+                        unlockedPackages = emptySet(),
+                        timedPackages = emptySet(),
+                        onToggleAvailable = { _, _ -> },
+                        headerContent = { Text("HEADER_BANNER") }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("HEADER_BANNER").assertIsDisplayed()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("App 20"))
+        composeRule.onNodeWithText("App 20").assertIsDisplayed()
+        assertTrue(
+            "Expected header banner to scroll off-screen when scrolling to bottom",
+            composeRule.onAllNodesWithText("HEADER_BANNER").fetchSemanticsNodes().isEmpty()
+        )
+    }
+
+    @Test
+    fun timedLockTab_headerAndProfileBannerScrollWithAppList() {
+        val apps = (1..20).map { i ->
+            InstalledAppInfo("com.app$i", "App $i", null)
+        }
+        val profile = ProfilePresets.createDefaultProfile()
+        composeRule.setContent {
+            MaterialTheme {
+                Box(modifier = Modifier.height(300.dp)) {
+                    TimedLockTab(
+                        apps = apps,
+                        timedRules = emptyMap(),
+                        activeProfile = profile,
+                        activeLockState = null,
+                        onToggleWaitingApp = { _, _ -> },
+                        onOpenProfilesList = {},
+                        onEditActiveProfile = {},
+                        onResetProgress = {},
+                        headerContent = { Text("HEADER_BANNER") }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("HEADER_BANNER").assertIsDisplayed()
+        composeRule.onNodeWithText(profile.name).assertIsDisplayed()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("App 20"))
+        composeRule.onNodeWithText("App 20").assertIsDisplayed()
+        assertTrue(
+            "Expected header banner to scroll off-screen",
+            composeRule.onAllNodesWithText("HEADER_BANNER").fetchSemanticsNodes().isEmpty()
+        )
+        assertTrue(
+            "Expected active profile banner to scroll off-screen",
+            composeRule.onAllNodesWithText(profile.name).fetchSemanticsNodes().isEmpty()
+        )
     }
 }
