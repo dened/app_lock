@@ -212,6 +212,8 @@ private fun MainContent(
     val profiles by app.profileRepository.profilesFlow.collectAsState(initial = emptyList())
     val activeProfile by app.profileRepository.activeProfileFlow.collectAsState(initial = null)
     val activeLockState by app.profileRepository.activeLockStateFlow.collectAsState(initial = null)
+    val remoteAuthUser by app.firebaseSyncManager.authUser.collectAsState()
+    val remoteSyncStatus by app.firebaseSyncManager.syncStatus.collectAsState()
 
     LaunchedEffect(Unit) {
         installedApps = InstalledAppsLoader.loadLaunchableApps(context)
@@ -500,7 +502,26 @@ private fun MainContent(
                                     onOpenMemorySettings = { showMemorySettings = true },
                                     onOpenWhatChangedSettings = { showWhatChangedSettings = true },
                                     onOpenMusicalAnimalsSettings = { showMusicalAnimalsSettings = true },
-                                    onOpenWhatSoundedSettings = { showWhatSoundedSettings = true }
+                                    onOpenWhatSoundedSettings = { showWhatSoundedSettings = true },
+                                    remoteAuthUser = remoteAuthUser,
+                                    remoteSyncStatus = remoteSyncStatus,
+                                    onRemoteSignIn = { email, password ->
+                                        app.firebaseSyncManager.signIn(email, password)
+                                    },
+                                    onRemoteSignUp = { email, password ->
+                                        app.firebaseSyncManager.signUp(email, password)
+                                    },
+                                    onRemoteSignOut = {
+                                        app.firebaseSyncManager.signOut()
+                                    },
+                                    onSaveDeviceName = { name ->
+                                        scope.launch {
+                                            app.repository.setDeviceName(name)
+                                        }
+                                    },
+                                    onRemoteSyncNow = {
+                                        app.firebaseSyncManager.syncNow()
+                                    }
                                 )
                             }
                         }

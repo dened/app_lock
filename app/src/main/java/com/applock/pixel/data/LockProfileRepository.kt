@@ -27,6 +27,9 @@ class LockProfileRepository(
 
     private val initMutex = Mutex()
 
+    @Volatile
+    var onLocalProfilesChanged: (suspend (profiles: List<LockProfile>, activeProfileId: String?) -> Unit)? = null
+
     val profilesFlow: Flow<List<LockProfile>> =
         dao.observeProfilesWithStages()
             .onStart { ensureDefaultProfileExists() }
@@ -117,23 +120,88 @@ class LockProfileRepository(
         saveProfileInternal(updated)
         if (activate) {
             setActiveProfile(updated.id)
+        } else {
+            notifyLocalProfilesChanged()
         }
     }
 
     suspend fun deleteProfile(profileId: String): Boolean {
         ensureDefaultProfileExists()
-        return dao.deleteInactiveProfile(profileId) > 0
+        val deleted = dao.deleteInactiveProfile(profileId) > 0
+        if (deleted) {
+            notifyLocalProfilesChanged()
+        }
+        return deleted
     }
 
     suspend fun setActiveProfile(profileId: String): Boolean {
         ensureDefaultProfileExists()
         val target = dao.getProfileById(profileId)?.toDomain() ?: return false
         val resetHour = (target.resetPolicy as? ResetPolicy.Daily)?.resetHour ?: 0
-        return dao.setActiveProfileAndResetState(
+        val changed = dao.setActiveProfileAndResetState(
             profileId = target.id,
             nowMillis = clock(),
             resetHour = resetHour
         )
+        if (changed) {
+            notifyLocalProfilesChanged()
+        }
+        return changed
+    }
+
+    suspend fun getAllProfilesSnapshot(): List<LockProfile> {
+        ensureDefaultProfileExists()
+        return dao.getAllProfilesWithStages().map { it.toDomain() }
+    }
+
+    /**
+     * Replaces local profiles with the snapshot received from Firestore.
+     * Returns true if the active profile ID changed (so the caller can reset active timers).
+     */
+    suspend fun replaceProfilesFromRemote(
+        remoteProfiles: List<LockProfile>,
+        requestedActiveProfileId: String?
+    ): Boolean {
+        if (remoteProfiles.isEmpty()) return false
+        return initMutex.withLock {
+            val previousActiveId = dao.getActiveProfile()?.profile?.id
+            val resolvedActive = remoteProfiles.firstOrNull { it.id == requestedActiveProfileId }
+                ?: remoteProfiles.firstOrNull { it.isActive }
+                ?: remoteProfiles.first()
+            val normalizedProfiles = remoteProfiles.map { profile ->
+                val sortedStages = profile.stages
+                    .sortedBy { it.orderIndex }
+                    .mapIndexed { index, stage -> stage.copy(orderIndex = index) }
+                profile.copy(
+                    isActive = profile.id == resolvedActive.id,
+                    stages = sortedStages
+                )
+            }
+            val profileEntities = normalizedProfiles.map { LockProfileEntity.fromDomain(it) }
+            val stageEntities = normalizedProfiles.flatMap { profile ->
+                profile.stages.map { stage ->
+                    LockStageEntity.fromDomain(profileId = profile.id, stage = stage)
+                }
+            }
+            val activeChanged = previousActiveId != resolvedActive.id
+            val resetHour = (resolvedActive.resetPolicy as? ResetPolicy.Daily)?.resetHour ?: 0
+            dao.replaceProfilesFromRemote(
+                profiles = profileEntities,
+                stages = stageEntities,
+                activeProfileId = resolvedActive.id,
+                nowMillis = clock(),
+                resetHour = resetHour,
+                resetActiveState = activeChanged || dao.getActiveState() == null
+            )
+            activeChanged
+        }
+    }
+
+    private suspend fun notifyLocalProfilesChanged() {
+        val callback = onLocalProfilesChanged ?: return
+        val all = dao.getAllProfilesWithStages().map { it.toDomain() }
+        val activeId = all.firstOrNull { it.isActive }?.id ?: all.firstOrNull()?.id
+        callback(all, activeId)
     }
 
     suspend fun persistAccumulatedUsage(accumulatedMillis: Long) {

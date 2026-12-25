@@ -46,6 +46,12 @@ interface LockProfileDao {
     @Query("DELETE FROM lock_profiles WHERE id = :profileId AND isActive = 0")
     suspend fun deleteInactiveProfile(profileId: String): Int
 
+    @Query("DELETE FROM lock_profiles WHERE id NOT IN (:profileIds)")
+    suspend fun deleteProfilesNotIn(profileIds: List<String>): Int
+
+    @Query("DELETE FROM lock_profiles")
+    suspend fun deleteAllProfiles(): Int
+
     @Query("UPDATE lock_profiles SET isActive = CASE WHEN id = :profileId THEN 1 ELSE 0 END")
     suspend fun markOnlyActive(profileId: String)
 
@@ -85,5 +91,38 @@ interface LockProfileDao {
         )
         upsertActiveState(ActiveLockStateEntity.fromDomain(reset))
         return true
+    }
+
+    @Transaction
+    suspend fun replaceProfilesFromRemote(
+        profiles: List<LockProfileEntity>,
+        stages: List<LockStageEntity>,
+        activeProfileId: String,
+        nowMillis: Long,
+        resetHour: Int,
+        resetActiveState: Boolean
+    ) {
+        val ids = profiles.map { it.id }
+        if (ids.isEmpty()) {
+            deleteAllProfiles()
+        } else {
+            deleteProfilesNotIn(ids)
+        }
+        profiles.forEach { profile ->
+            upsertProfile(profile)
+            deleteStagesForProfile(profile.id)
+        }
+        if (stages.isNotEmpty()) {
+            insertStages(stages)
+        }
+        markOnlyActive(activeProfileId)
+        if (resetActiveState) {
+            val reset = LockProfileEngine.resetState(
+                profileId = activeProfileId,
+                nowMillis = nowMillis,
+                resetHour = resetHour
+            )
+            upsertActiveState(ActiveLockStateEntity.fromDomain(reset))
+        }
     }
 }

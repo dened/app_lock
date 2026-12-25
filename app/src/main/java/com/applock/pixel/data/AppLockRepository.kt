@@ -27,6 +27,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
+import java.util.UUID
 
 private val Context.dataStore: DataStore<Preferences> by
 preferencesDataStore(name = "app_lock_prefs")
@@ -61,7 +62,9 @@ data class AppLockSettings(
     val musicalAnimalsSettings: MusicalAnimalsSettings = MusicalAnimalsSettings(),
     val whatSoundedSettings: WhatSoundedSettings = WhatSoundedSettings(),
     val protectSystemSettings: Boolean = true,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val deviceId: String? = null,
+    val deviceName: String? = null
 ) {
     fun isInstantLocked(
         packageName: String,
@@ -125,6 +128,8 @@ class AppLockRepository(private val context: Context) {
         val PROTECT_SETTINGS = booleanPreferencesKey("protect_system_settings")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val PENDING_CHALLENGES_JSON = stringPreferencesKey("pending_challenges_json")
+        val DEVICE_ID = stringPreferencesKey("remote_device_id")
+        val DEVICE_NAME = stringPreferencesKey("remote_device_name")
     }
 
     val settingsFlow: Flow<AppLockSettings> =
@@ -168,7 +173,9 @@ class AppLockRepository(private val context: Context) {
                 musicalAnimalsSettings = decodeMusicalAnimalsSettings(prefs[Keys.MUSICAL_ANIMALS_SETTINGS_JSON]),
                 whatSoundedSettings = decodeWhatSoundedSettings(prefs[Keys.WHAT_SOUNDED_SETTINGS_JSON]),
                 protectSystemSettings = prefs[Keys.PROTECT_SETTINGS] ?: true,
-                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                deviceId = prefs[Keys.DEVICE_ID],
+                deviceName = prefs[Keys.DEVICE_NAME]
             )
         }
 
@@ -489,6 +496,7 @@ class AppLockRepository(private val context: Context) {
      */
     suspend fun recordChallengeSession(record: ChallengeSessionRecord) {
         challengeSessionDao.insert(ChallengeSessionEntity.fromRecord(record))
+        onChallengeSessionRecorded?.invoke(record)
     }
 
     /**
@@ -535,14 +543,58 @@ class AppLockRepository(private val context: Context) {
             prefs.remove(Keys.MATH_PROGRESS_JSON)
             prefs[Keys.MATH_PROGRESS_MIGRATED_TO_ROOM] = true
         }
+        onStatisticsCleared?.invoke()
     }
 
-    suspend fun setLockingEnabled(enabled: Boolean) {
+    @Volatile
+    var onChallengeSessionRecorded: (suspend (ChallengeSessionRecord) -> Unit)? = null
+
+    @Volatile
+    var onStatisticsCleared: (suspend () -> Unit)? = null
+
+    @Volatile
+    var onLocalLockingChanged: (suspend (Boolean) -> Unit)? = null
+
+    @Volatile
+    var onLocalDeviceNameChanged: (suspend (String) -> Unit)? = null
+
+    suspend fun getOrCreateDeviceIdentity(
+        defaultDeviceType: String,
+        defaultDeviceName: String
+    ): Pair<String, String> {
+        var resolvedId = ""
+        var resolvedName = ""
+        context.dataStore.edit { prefs ->
+            val existingId = prefs[Keys.DEVICE_ID]?.takeIf { it.isNotBlank() }
+            val existingName = prefs[Keys.DEVICE_NAME]?.takeIf { it.isNotBlank() }
+            resolvedId = existingId ?: "${defaultDeviceType}_${UUID.randomUUID().toString().take(8)}"
+            resolvedName = existingName ?: defaultDeviceName
+            if (existingId == null) prefs[Keys.DEVICE_ID] = resolvedId
+            if (existingName == null) prefs[Keys.DEVICE_NAME] = resolvedName
+        }
+        return resolvedId to resolvedName
+    }
+
+    suspend fun setDeviceName(name: String, fromRemote: Boolean = false) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DEVICE_NAME] = trimmed
+        }
+        if (!fromRemote) {
+            onLocalDeviceNameChanged?.invoke(trimmed)
+        }
+    }
+
+    suspend fun setLockingEnabled(enabled: Boolean, fromRemote: Boolean = false) {
         context.dataStore.edit { prefs ->
             prefs[Keys.LOCKING_ENABLED] = enabled
             if (!enabled) {
                 prefs.remove(Keys.PENDING_CHALLENGES_JSON)
             }
+        }
+        if (!fromRemote) {
+            onLocalLockingChanged?.invoke(enabled)
         }
     }
 

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>App Lock — Удалённое управление</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Auth View -->
+    <section id="auth-view" class="auth-container hidden">
+      <div class="card auth-card">
+        <div class="brand">
+          <span class="brand-icon">🔒</span>
+          <div>
+            <h1>App Lock</h1>
+            <p class="muted">Удалённое управление устройствами и профилями</p>
+          </div>
+        </div>
+
+        <form id="auth-form" class="stack">
+          <label class="field">
+            <span>Email</span>
+            <input type="email" id="auth-email" required placeholder="parent@example.com" autocomplete="email" />
+          </label>
+          <label class="field">
+            <span>Пароль (минимум 6 символов)</span>
+            <input type="password" id="auth-password" required minlength="6" placeholder="••••••••" autocomplete="current-password" />
+          </label>
+          <div id="auth-error" class="error-banner hidden"></div>
+          <div class="row gap">
+            <button type="submit" id="btn-signin" class="btn btn-primary flex-1">Войти</button>
+            <button type="button" id="btn-signup" class="btn btn-secondary flex-1">Регистрация</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Dashboard View -->
+    <section id="dashboard-view" class="dashboard hidden">
+      <header class="topbar">
+        <div class="row center gap-sm">
+          <span class="brand-icon-sm">🔒</span>
+          <strong>App Lock</strong>
+          <span class="badge badge-info">Realtime Firestore</span>
+        </div>
+        <div class="row center gap">
+          <span id="user-email" class="muted small"></span>
+          <button id="btn-signout" class="btn btn-ghost btn-sm">Выйти</button>
+        </div>
+      </header>
+
+      <div class="layout">
+        <!-- Devices Sidebar -->
+        <aside class="sidebar">
+          <div class="sidebar-header">
+            <h2>Устройства</h2>
+            <span id="devices-count" class="badge">0</span>
+          </div>
+          <div id="devices-list" class="devices-list"></div>
+          <p class="muted small hint">
+            Устройства появляются здесь автоматически после входа в тот же аккаунт в приложении App Lock на телефоне или планшете.
+          </p>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main">
+          <div id="no-device-state" class="card empty-state">
+            <h3>Выберите устройство</h3>
+            <p class="muted">Слева отображаются ваши телефоны и планшеты. Настройки и профили для каждого устройства независимы.</p>
+          </div>
+
+          <div id="device-panel" class="stack hidden">
+            <!-- Device Header + Remote Lock Switch -->
+            <div class="card device-header-card">
+              <div class="row between wrap gap">
+                <div>
+                  <div class="row center gap-sm">
+                    <span id="selected-device-icon" class="device-icon-lg">📱</span>
+                    <div>
+                      <div class="row center gap-sm">
+                        <h2 id="selected-device-name">Устройство</h2>
+                        <button id="btn-rename-device" class="btn btn-ghost btn-xs" title="Переименовать">✏️</button>
+                      </div>
+                      <div class="muted small">
+                        ID: <code id="selected-device-id"></code> • <span id="selected-device-type"></span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="lock-toggle-box">
+                  <div>
+                    <div class="lock-toggle-title" id="lock-status-label">Блокировка включена</div>
+                    <div class="muted small">Применяется мгновенно без кода и биометрии</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="toggle-locking" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Device Sub-tabs -->
+            <div class="tabs-bar">
+              <button type="button" class="tab-btn active" data-tab="profiles">Профили и блокировка</button>
+              <button type="button" class="tab-btn" data-tab="stats">Статистика</button>
+            </div>
+
+            <div id="tab-profiles" class="stack">
+              <!-- Profiles Header -->
+              <div class="row between center wrap gap">
+                <div>
+                  <h3>Профили блокировки</h3>
+                  <p class="muted small">Активный профиль сразу применяется к приложениям из списка ожидания на этом устройстве.</p>
+                </div>
+                <div class="row gap-sm wrap">
+                  <button id="btn-new-profile" class="btn btn-primary">+ Новый профиль</button>
+                </div>
+              </div>
+
+              <!-- Quick Presets -->
+              <div class="row gap-sm wrap">
+                <span class="muted small" style="align-self: center;">Быстрые шаблоны:</span>
+                <button class="btn btn-secondary btn-sm preset-btn" data-preset="classic">Классический (15 мин)</button>
+                <button class="btn btn-secondary btn-sm preset-btn" data-preset="softStart">Мягкий старт</button>
+                <button class="btn btn-secondary btn-sm preset-btn" data-preset="decreasing">Убывающий интервал</button>
+              </div>
+
+              <!-- Profiles List -->
+              <div id="profiles-list" class="profiles-grid"></div>
+            </div>
+
+            <div id="tab-stats" class="stack hidden">
+              <div class="row between center wrap gap">
+                <div>
+                  <h3>Статистика заданий</h3>
+                  <p class="muted small">Синхронизируется в реальном времени с выбранного устройства.</p>
+                </div>
+                <div class="row gap-sm wrap" id="stats-period-bar">
+                  <button type="button" class="btn btn-secondary btn-sm period-btn active" data-days="1">Сегодня</button>
+                  <button type="button" class="btn btn-secondary btn-sm period-btn" data-days="7">7 дней</button>
+                  <button type="button" class="btn btn-secondary btn-sm period-btn" data-days="30">30 дней</button>
+                  <button type="button" class="btn btn-secondary btn-sm period-btn" data-days="0">Всё время</button>
+                </div>
+              </div>
+
+              <div id="stats-summary" class="stats-summary-grid"></div>
+
+              <div class="grid-2">
+                <div class="card stack">
+                  <h4>По играм</h4>
+                  <div id="stats-by-game" class="stack"></div>
+                </div>
+                <div class="card stack">
+                  <h4>По приложениям</h4>
+                  <div id="stats-by-app" class="stack"></div>
+                </div>
+              </div>
+
+              <div class="card stack">
+                <h4>Последние сессии</h4>
+                <div id="stats-sessions-list" class="stack"></div>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </section>
+
+    <!-- Profile Editor Modal -->
+    <div id="profile-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content card">
+        <div class="row between center">
+          <h3 id="modal-title">Редактирование профиля</h3>
+          <button id="btn-close-modal" class="btn btn-ghost btn-sm">✕</button>
+        </div>
+
+        <form id="profile-form" class="stack">
+          <div class="grid-2">
+            <label class="field">
+              <span>Название профиля</span>
+              <input type="text" id="prof-name" required placeholder="Например: Будни" />
+            </label>
+            <label class="field">
+              <span>Режим</span>
+              <select id="prof-mode">
+                <option value="SIMPLE">Простой (SIMPLE)</option>
+                <option value="SCENARIO">Сценарий (SCENARIO)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="grid-2">
+            <label class="field">
+              <span>Сброс прогресса</span>
+              <select id="prof-reset-type">
+                <option value="daily">Ежедневно</option>
+                <option value="cooldown">После перерыва</option>
+                <option value="manual">Только вручную</option>
+              </select>
+            </label>
+            <label class="field" id="prof-reset-param-wrap">
+              <span id="prof-reset-param-label">Час сброса (0–23)</span>
+              <input type="number" id="prof-reset-param" min="0" max="240" value="0" />
+            </label>
+          </div>
+
+          <div class="row between center">
+            <h4>Шаги сценария</h4>
+            <button type="button" id="btn-add-stage" class="btn btn-secondary btn-sm">+ Добавить шаг</button>
+          </div>
+
+          <div id="stages-container" class="stack"></div>
+
+          <div class="row between center modal-footer">
+            <label class="row center gap-sm">
+              <input type="checkbox" id="prof-activate" />
+              <span>Сделать активным сразу после сохранения</span>
+            </label>
+            <div class="row gap-sm">
+              <button type="button" id="btn-cancel-modal" class="btn btn-ghost">Отмена</button>
+              <button type="submit" class="btn btn-primary">Сохранить</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

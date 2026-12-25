@@ -144,6 +144,12 @@ class LockActivity : FragmentActivity() {
             val effectiveChallengeType = pendingChallenge?.challengeType ?: challengeType
             val scope = rememberCoroutineScope()
 
+            LaunchedEffect(settings.lockingEnabled, launchedFromSettings) {
+                if (!launchedFromSettings && !settings.lockingEnabled) {
+                    finish()
+                }
+            }
+
             BackHandler {
                 if (launchedFromSettings) {
                     finish()

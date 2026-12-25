@@ -41,6 +41,8 @@ import com.applock.pixel.data.AppLockSettings
 import com.applock.pixel.data.MusicalAnimalsSettings
 import com.applock.pixel.data.WhatChangedSettings
 import com.applock.pixel.data.WhatSoundedSettings
+import com.applock.pixel.data.remote.RemoteAuthUser
+import com.applock.pixel.data.remote.RemoteSyncStatus
 import com.applock.pixel.domain.MathProblemType
 import com.applock.pixel.domain.WhatChangedTaskType
 import com.applock.pixel.ui.components.DevBadge
@@ -66,7 +68,14 @@ fun SettingsTab(
     onOpenMemorySettings: () -> Unit = {},
     onOpenWhatChangedSettings: () -> Unit = {},
     onOpenMusicalAnimalsSettings: () -> Unit = {},
-    onOpenWhatSoundedSettings: () -> Unit = {}
+    onOpenWhatSoundedSettings: () -> Unit = {},
+    remoteAuthUser: RemoteAuthUser? = null,
+    remoteSyncStatus: RemoteSyncStatus = RemoteSyncStatus.NotSignedIn,
+    onRemoteSignIn: suspend (String, String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
+    onRemoteSignUp: suspend (String, String) -> Result<Unit> = { _, _ -> Result.success(Unit) },
+    onRemoteSignOut: () -> Unit = {},
+    onSaveDeviceName: (String) -> Unit = {},
+    onRemoteSyncNow: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -622,6 +631,19 @@ fun SettingsTab(
                 }
             }
         }
+
+        // Remote control (Firebase)
+        RemoteControlCard(
+            authUser = remoteAuthUser,
+            syncStatus = remoteSyncStatus,
+            deviceId = settings.deviceId,
+            deviceName = settings.deviceName,
+            onSignIn = onRemoteSignIn,
+            onSignUp = onRemoteSignUp,
+            onSignOut = onRemoteSignOut,
+            onSaveDeviceName = onSaveDeviceName,
+            onSyncNow = onRemoteSyncNow
+        )
 
         // App info
         Card(modifier = Modifier.fillMaxWidth()) {
