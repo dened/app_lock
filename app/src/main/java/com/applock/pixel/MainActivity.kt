@@ -464,31 +464,13 @@ private fun MainContent(
                                         scope.launch { app.repository.savePattern(pattern) }
                                     },
                                     onLaunchMemory = {
-                                        context.startActivity(
-                                            Intent(context, LockActivity::class.java).apply {
-                                                putExtra("extra_target_package", "")
-                                                putExtra("extra_lock_mode", "mode_challenge")
-                                                putExtra("extra_challenge_type", ChallengeType.MEMORY.name)
-                                            }
-                                        )
+                                        launchGameFromSettings(context, ChallengeType.MEMORY)
                                     },
                                     onLaunchMath = {
-                                        context.startActivity(
-                                            Intent(context, LockActivity::class.java).apply {
-                                                putExtra("extra_target_package", "")
-                                                putExtra("extra_lock_mode", "mode_challenge")
-                                                putExtra("extra_challenge_type", ChallengeType.MATH.name)
-                                            }
-                                        )
+                                        launchGameFromSettings(context, ChallengeType.MATH)
                                     },
                                     onLaunchWhatChanged = {
-                                        context.startActivity(
-                                            Intent(context, LockActivity::class.java).apply {
-                                                putExtra("extra_target_package", "")
-                                                putExtra("extra_lock_mode", "mode_challenge")
-                                                putExtra("extra_challenge_type", ChallengeType.WHAT_CHANGED.name)
-                                            }
-                                        )
+                                        launchGameFromSettings(context, ChallengeType.WHAT_CHANGED)
                                     },
                                     onUpdateMusicalAnimals = { updated ->
                                         scope.launch {
@@ -496,13 +478,7 @@ private fun MainContent(
                                         }
                                     },
                                     onLaunchMusicalAnimals = {
-                                        context.startActivity(
-                                            Intent(context, LockActivity::class.java).apply {
-                                                putExtra("extra_target_package", "")
-                                                putExtra("extra_lock_mode", "mode_challenge")
-                                                putExtra("extra_challenge_type", ChallengeType.MUSICAL_ANIMALS.name)
-                                            }
-                                        )
+                                        launchGameFromSettings(context, ChallengeType.MUSICAL_ANIMALS)
                                     },
                                     onUpdateWhatSounded = { updated ->
                                         scope.launch {
@@ -510,13 +486,7 @@ private fun MainContent(
                                         }
                                     },
                                     onLaunchWhatSounded = {
-                                        context.startActivity(
-                                            Intent(context, LockActivity::class.java).apply {
-                                                putExtra("extra_target_package", "")
-                                                putExtra("extra_lock_mode", "mode_challenge")
-                                                putExtra("extra_challenge_type", ChallengeType.WHAT_SOUNDED.name)
-                                            }
-                                        )
+                                        launchGameFromSettings(context, ChallengeType.WHAT_SOUNDED)
                                     },
                                     onOpenMemorySettings = { showMemorySettings = true },
                                     onOpenWhatChangedSettings = { showWhatChangedSettings = true },
@@ -542,6 +512,20 @@ private fun MainContent(
             contentScaffold(Modifier.fillMaxSize(), true)
         }
     }
+}
+
+private fun launchGameFromSettings(
+    context: android.content.Context,
+    challengeType: ChallengeType
+) {
+    context.startActivity(
+        Intent(context, LockActivity::class.java).apply {
+            putExtra(LockActivity.EXTRA_TARGET_PACKAGE, "")
+            putExtra(LockActivity.EXTRA_LOCK_MODE, LockActivity.MODE_CHALLENGE)
+            putExtra(LockActivity.EXTRA_CHALLENGE_TYPE, challengeType.name)
+            putExtra(LockActivity.EXTRA_LAUNCHED_FROM_SETTINGS, true)
+        }
+    )
 }
 
 @Composable

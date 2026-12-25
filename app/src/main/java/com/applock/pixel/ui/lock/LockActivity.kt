@@ -120,6 +120,9 @@ class LockActivity : FragmentActivity() {
             val isHardLock =
                 activeIntent.getBooleanExtra(EXTRA_IS_HARD_LOCK, false)
 
+            val launchedFromSettings =
+                activeIntent.getBooleanExtra(EXTRA_LAUNCHED_FROM_SETTINGS, false)
+
             val challengeTypeName =
                 activeIntent.getStringExtra(EXTRA_CHALLENGE_TYPE)
                     ?: ChallengeType.MATH.name
@@ -142,7 +145,11 @@ class LockActivity : FragmentActivity() {
             val scope = rememberCoroutineScope()
 
             BackHandler {
-                goHome()
+                if (launchedFromSettings) {
+                    finish()
+                } else {
+                    goHome()
+                }
             }
 
             MaterialTheme {
@@ -315,11 +322,15 @@ class LockActivity : FragmentActivity() {
                                                     )
                                                 )
                                             }
-                                            app.sessionManager.onChallengeCompleted()
-                                            scope.launch {
-                                                app.profileRepository.completeActiveChallenge()
-                                                app.repository.clearPendingChallenge(targetPackage)
+                                            if (launchedFromSettings) {
                                                 finish()
+                                            } else {
+                                                app.sessionManager.onChallengeCompleted()
+                                                scope.launch {
+                                                    app.profileRepository.completeActiveChallenge()
+                                                    app.repository.clearPendingChallenge(targetPackage)
+                                                    finish()
+                                                }
                                             }
                                         }
                                     )
@@ -373,13 +384,17 @@ class LockActivity : FragmentActivity() {
                                                 )
                                             }
 
-                                            app.sessionManager
-                                                .onChallengeCompleted()
-
-                                            scope.launch {
-                                                app.profileRepository.completeActiveChallenge()
-                                                app.repository.clearPendingChallenge(targetPackage)
+                                            if (launchedFromSettings) {
                                                 finish()
+                                            } else {
+                                                app.sessionManager
+                                                    .onChallengeCompleted()
+
+                                                scope.launch {
+                                                    app.profileRepository.completeActiveChallenge()
+                                                    app.repository.clearPendingChallenge(targetPackage)
+                                                    finish()
+                                                }
                                             }
                                         }
                                     )
@@ -458,11 +473,15 @@ class LockActivity : FragmentActivity() {
                                                     )
                                                 )
                                             }
-                                            app.sessionManager.onChallengeCompleted()
-                                            scope.launch {
-                                                app.profileRepository.completeActiveChallenge()
-                                                app.repository.clearPendingChallenge(targetPackage)
+                                            if (launchedFromSettings) {
                                                 finish()
+                                            } else {
+                                                app.sessionManager.onChallengeCompleted()
+                                                scope.launch {
+                                                    app.profileRepository.completeActiveChallenge()
+                                                    app.repository.clearPendingChallenge(targetPackage)
+                                                    finish()
+                                                }
                                             }
                                         }
                                     )
@@ -556,11 +575,15 @@ class LockActivity : FragmentActivity() {
                                                     )
                                                 )
                                             }
-                                            app.sessionManager.onChallengeCompleted()
-                                            scope.launch {
-                                                app.profileRepository.completeActiveChallenge()
-                                                app.repository.clearPendingChallenge(targetPackage)
+                                            if (launchedFromSettings) {
                                                 finish()
+                                            } else {
+                                                app.sessionManager.onChallengeCompleted()
+                                                scope.launch {
+                                                    app.profileRepository.completeActiveChallenge()
+                                                    app.repository.clearPendingChallenge(targetPackage)
+                                                    finish()
+                                                }
                                             }
                                         }
                                     )
@@ -693,11 +716,15 @@ class LockActivity : FragmentActivity() {
                                                     )
                                                 )
                                             }
-                                            app.sessionManager.onChallengeCompleted()
-                                            scope.launch {
-                                                app.profileRepository.completeActiveChallenge()
-                                                app.repository.clearPendingChallenge(targetPackage)
+                                            if (launchedFromSettings) {
                                                 finish()
+                                            } else {
+                                                app.sessionManager.onChallengeCompleted()
+                                                scope.launch {
+                                                    app.profileRepository.completeActiveChallenge()
+                                                    app.repository.clearPendingChallenge(targetPackage)
+                                                    finish()
+                                                }
                                             }
                                         }
                                     )
@@ -863,6 +890,7 @@ class LockActivity : FragmentActivity() {
         const val EXTRA_LOCK_MODE = "extra_lock_mode"
         const val EXTRA_CHALLENGE_TYPE = "extra_challenge_type"
         const val EXTRA_IS_HARD_LOCK = "extra_is_hard_lock"
+        const val EXTRA_LAUNCHED_FROM_SETTINGS = "extra_launched_from_settings"
 
         const val MODE_INSTANT = "mode_instant"
         const val MODE_CHALLENGE = "mode_challenge"

@@ -160,6 +160,13 @@ fun SettingsTab(
                 ) {
                     Text("Настроить математику")
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onLaunchMath,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Запустить Матчелендж")
+                }
             }
         }
 
@@ -221,6 +228,13 @@ fun SettingsTab(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Подробные настройки Мемо")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onLaunchMemory,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Запустить Мемо")
                 }
             }
         }
@@ -330,6 +344,13 @@ fun SettingsTab(
                 ) {
                     Text("Подробные настройки «Что изменилось?»")
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onLaunchWhatChanged,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Запустить «Что изменилось?»")
+                }
             }
         }
 
@@ -429,6 +450,13 @@ fun SettingsTab(
                 ) {
                     Text("Подробные настройки «Музыкальные животные»")
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onLaunchMusicalAnimals,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Запустить «Музыкальные животные»")
+                }
             }
         }
 
@@ -526,49 +554,7 @@ fun SettingsTab(
                 ) {
                     Text("Подробные настройки «Что звучало?»")
                 }
-            }
-        }
-
-        // Game launch
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Запуск игр",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                OutlinedButton(
-                    onClick = onLaunchMemory,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Запустить Мемо")
-                }
-
-                OutlinedButton(
-                    onClick = onLaunchMath,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Запустить Матчелендж")
-                }
-
-                OutlinedButton(
-                    onClick = onLaunchWhatChanged,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Запустить «Что изменилось?»")
-                }
-
-                OutlinedButton(
-                    onClick = onLaunchMusicalAnimals,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Запустить «Музыкальные животные»")
-                }
-
+                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = onLaunchWhatSounded,
                     modifier = Modifier.fillMaxWidth()
