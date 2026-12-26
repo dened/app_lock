@@ -83,12 +83,14 @@ fun SettingsTab(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var accessibilityActive by remember { mutableStateOf(isAccessibilityEnabled(context)) }
+    var batteryOptimizationIgnored by remember { mutableStateOf(isBatteryOptimizationIgnored(context)) }
     var showChangePatternDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 accessibilityActive = isAccessibilityEnabled(context)
+                batteryOptimizationIgnored = isBatteryOptimizationIgnored(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -132,6 +134,34 @@ fun SettingsTab(
                         }
                     ) {
                         Text("Включить в настройках")
+                    }
+                }
+                if (!batteryOptimizationIgnored) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Включена экономия батареи — система может останавливать блокировку в фоне",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { requestIgnoreBatteryOptimizations(context) }
+                    ) {
+                        Text("Отключить экономию батареи")
+                    }
+                }
+                if (isHuaweiOrHonorDevice()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Huawei / Honor: в «Запуск приложений» включите ручное управление и все 3 тумблера.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { openHuaweiAppLaunchSettings(context) }
+                    ) {
+                        Text("Настройки запуска Huawei")
                     }
                 }
             }

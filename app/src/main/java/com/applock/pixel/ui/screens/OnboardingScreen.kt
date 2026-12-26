@@ -60,6 +60,7 @@ fun OnboardingScreen(
 
     var hasOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var hasAccessibility by remember { mutableStateOf(isAccessibilityEnabled(context)) }
+    var hasBatteryIgnored by remember { mutableStateOf(isBatteryOptimizationIgnored(context)) }
 
     var firstPattern by remember { mutableStateOf<List<Int>?>(null) }
     var patternError by remember { mutableStateOf<String?>(null) }
@@ -69,6 +70,7 @@ fun OnboardingScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasOverlay = Settings.canDrawOverlays(context)
                 hasAccessibility = isAccessibilityEnabled(context)
+                hasBatteryIgnored = isBatteryOptimizationIgnored(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -104,7 +106,7 @@ fun OnboardingScreen(
                 }
 
                 Text(
-                    text = "Для работы блокировки на этом устройстве выполните 3 шага:",
+                    text = "Для надёжной работы блокировки на этом устройстве выполните настройку:",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -194,6 +196,41 @@ fun OnboardingScreen(
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 }
             )
+
+            // Step 4: Battery optimization
+            PermissionCard(
+                title = "4. Работа в фоне без ограничений",
+                description = "Запрещает системе останавливать службу блокировки в фоне и при выключенном экране.",
+                granted = hasBatteryIgnored,
+                buttonText = "Отключить экономию батареи",
+                onClick = {
+                    requestIgnoreBatteryOptimizations(context)
+                }
+            )
+
+            if (isHuaweiOrHonorDevice()) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Дополнительно для Huawei / Honor",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Откройте «Запуск приложений», переключите App Lock с «Автоматически» на «Управление вручную» и включите Автозапуск, Косвенный запуск и Работа в фоновом режиме.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { openHuaweiAppLaunchSettings(context) }
+                        ) {
+                            Text("Открыть «Запуск приложений»")
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 

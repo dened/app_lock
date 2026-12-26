@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Added
+
+- В онбординг (`OnboardingScreen`) и статус службы в `SettingsTab` добавлены проверка/запрос отключения оптимизации батареи (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) и подсказка с переходом в «Запуск приложений» для устройств Huawei / Honor (`DevicePermissionHelpers`).
+
 ## 1.9.0 - 2026-12-25
 
 ### Added
@@ -135,14 +139,26 @@
 
 ### Changed
 
-- Replaced `CHANGELOG.jsonc` with `CHANGELOG.md` using `## Unreleased` and
+- Replaced `CHANGELOG.jsonc` with `CHANGELOG.md` using `## Unreleased
+
+### Added
+
+- В онбординг (`OnboardingScreen`) и статус службы в `SettingsTab` добавлены проверка/запрос отключения оптимизации батареи (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) и подсказка с переходом в «Запуск приложений» для устройств Huawei / Honor (`DevicePermissionHelpers`).` and
   categorized subsections (`Added`, `Behaviour changes`, `Changed`, `Fixed`,
   `Documentation`, `Performance`, `Platforms`).
 - Updated `.agents/hooks/changelog-reminder.py` to classify repository changes
-  into `## Unreleased` subsections, and removed
+  into `## Unreleased
+
+### Added
+
+- В онбординг (`OnboardingScreen`) и статус службы в `SettingsTab` добавлены проверка/запрос отключения оптимизации батареи (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) и подсказка с переходом в «Запуск приложений» для устройств Huawei / Honor (`DevicePermissionHelpers`).` subsections, and removed
   `.agents/hooks/append-changelog.py`.
 - Added single-command release script `.agents/scripts/release.py` to compute
-  minor/patch version bumps from `## Unreleased`, update `CHANGELOG.md` and
+  minor/patch version bumps from `## Unreleased
+
+### Added
+
+- В онбординг (`OnboardingScreen`) и статус службы в `SettingsTab` добавлены проверка/запрос отключения оптимизации батареи (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) и подсказка с переходом в «Запуск приложений» для устройств Huawei / Honor (`DevicePermissionHelpers`).`, update `CHANGELOG.md` and
   `version.properties`, run tests/build/upload, and commit release metadata.
 - Updated `app/build.gradle.kts` to automatically read Firebase App
   Distribution release notes for `VERSION_NAME` from `CHANGELOG.md`.
