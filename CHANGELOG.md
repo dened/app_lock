@@ -1,7 +1,11 @@
 ## Unreleased
 
+## 1.10.0 - 2026-12-26
+
 ### Added
 
+- На веб-панели (`web/`) в карточке «Текущее состояние» добавлено отображение оставшегося времени до блокировки приложения (с плавным обратным отсчётом и прогресс-баром), текущего шага и повтора согласно активному профилю блокировки, а также следующей мини-игры с возможностью её замены (`SET_NEXT_GAME`).
+- В Android-приложении добавлены предвыбор `nextGameType` в `ActiveLockState` (Room v5, `MIGRATION_4_5`), обработка команды `RemoteCommand.SetNextGame` и синхронизация `activeState` в Firestore (`FirebaseSyncManager`, `LockProfileRepository`, `AppLockApplication`).
 - В онбординг (`OnboardingScreen`) и статус службы в `SettingsTab` добавлены проверка/запрос отключения оптимизации батареи (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) и подсказка с переходом в «Запуск приложений» для устройств Huawei / Honor (`DevicePermissionHelpers`).
 
 ## 1.9.0 - 2026-12-25
@@ -143,6 +147,8 @@
 
 ### Added
 
+- На веб-панели (`web/`) в карточке «Текущее состояние» добавлено отображение оставшегося времени до блокировки приложения (с плавным обратным отсчётом и прогресс-баром), текущего шага и повтора согласно активному профилю блокировки, а также следующей мини-игры с возможностью её замены (`SET_NEXT_GAME`).
+- В Android-приложении добавлены предвыбор `nextGameType` в `ActiveLockState` (Room v5, `MIGRATION_4_5`), обработка команды `RemoteCommand.SetNextGame` и синхронизация `activeState` в Firestore (`FirebaseSyncManager`, `LockProfileRepository`, `AppLockApplication`).
 - В онбординг (`OnboardingScreen`) и статус службы в `SettingsTab` добавлены проверка/запрос отключения оптимизации батареи (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) и подсказка с переходом в «Запуск приложений» для устройств Huawei / Honor (`DevicePermissionHelpers`).` and
   categorized subsections (`Added`, `Behaviour changes`, `Changed`, `Fixed`,
   `Documentation`, `Performance`, `Platforms`).
@@ -151,6 +157,8 @@
 
 ### Added
 
+- На веб-панели (`web/`) в карточке «Текущее состояние» добавлено отображение оставшегося времени до блокировки приложения (с плавным обратным отсчётом и прогресс-баром), текущего шага и повтора согласно активному профилю блокировки, а также следующей мини-игры с возможностью её замены (`SET_NEXT_GAME`).
+- В Android-приложении добавлены предвыбор `nextGameType` в `ActiveLockState` (Room v5, `MIGRATION_4_5`), обработка команды `RemoteCommand.SetNextGame` и синхронизация `activeState` в Firestore (`FirebaseSyncManager`, `LockProfileRepository`, `AppLockApplication`).
 - В онбординг (`OnboardingScreen`) и статус службы в `SettingsTab` добавлены проверка/запрос отключения оптимизации батареи (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) и подсказка с переходом в «Запуск приложений» для устройств Huawei / Honor (`DevicePermissionHelpers`).` subsections, and removed
   `.agents/hooks/append-changelog.py`.
 - Added single-command release script `.agents/scripts/release.py` to compute
@@ -158,6 +166,8 @@
 
 ### Added
 
+- На веб-панели (`web/`) в карточке «Текущее состояние» добавлено отображение оставшегося времени до блокировки приложения (с плавным обратным отсчётом и прогресс-баром), текущего шага и повтора согласно активному профилю блокировки, а также следующей мини-игры с возможностью её замены (`SET_NEXT_GAME`).
+- В Android-приложении добавлены предвыбор `nextGameType` в `ActiveLockState` (Room v5, `MIGRATION_4_5`), обработка команды `RemoteCommand.SetNextGame` и синхронизация `activeState` в Firestore (`FirebaseSyncManager`, `LockProfileRepository`, `AppLockApplication`).
 - В онбординг (`OnboardingScreen`) и статус службы в `SettingsTab` добавлены проверка/запрос отключения оптимизации батареи (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) и подсказка с переходом в «Запуск приложений» для устройств Huawei / Honor (`DevicePermissionHelpers`).`, update `CHANGELOG.md` and
   `version.properties`, run tests/build/upload, and commit release metadata.
 - Updated `app/build.gradle.kts` to automatically read Firebase App

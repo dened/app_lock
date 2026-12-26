@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "1.9.0",
-  "apkUrl": "https://github.com/dened/app_lock/releases/download/v1.9.0/app-release.apk",
-  "releaseNotes": "### Added\n\n- Встроенное автообновление приложения через Firebase Hosting (`AppUpdateManager`, `UpdateBanner`, кнопка «Проверить обновления» в `SettingsTab`, `FileProvider` + `REQUEST_INSTALL_PACKAGES` и автоматическая публикация `version.json` и `app-release.apk` в `release.py`)."
+  "versionCode": 17,
+  "versionName": "1.10.0",
+  "apkUrl": "https://github.com/dened/app_lock/releases/download/v1.10.0/app-release.apk",
+  "releaseNotes": "### Added\n\n- На веб-панели (`web/`) в карточке «Текущее состояние» добавлено отображение оставшегося времени до блокировки приложения (с плавным обратным отсчётом и прогресс-баром), текущего шага и повтора согласно активному профилю блокировки, а также следующей мини-игры с возможностью её замены (`SET_NEXT_GAME`).\n- В Android-приложении добавлены предвыбор `nextGameType` в `ActiveLockState` (Room v5, `MIGRATION_4_5`), обработка команды `RemoteCommand.SetNextGame` и синхронизация `activeState` в Firestore (`FirebaseSyncManager`, `LockProfileRepository`, `AppLockApplication`).\n- В онбординг (`OnboardingScreen`) и статус службы в `SettingsTab` добавлены проверка/запрос отключения оптимизации батареи (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) и подсказка с переходом в «Запуск приложений» для устройств Huawei / Honor (`DevicePermissionHelpers`)."
 }
